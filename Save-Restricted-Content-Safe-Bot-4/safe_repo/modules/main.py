@@ -14,6 +14,11 @@ from pyrogram.errors import FloodWait
 
 @app.on_message(filters.regex(r'https?://[^\s]+'))
 async def single_link(_, message):
+    if message.text:
+        command = message.text.split(maxsplit=1)[0].split("@")[0].lstrip("/")
+        if command == "stream":
+            return
+
     user_id = message.chat.id
     lol = await chk_user(message, user_id)
     if lol == 1:

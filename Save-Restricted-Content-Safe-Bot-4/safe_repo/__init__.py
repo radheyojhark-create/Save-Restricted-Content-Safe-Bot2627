@@ -17,7 +17,6 @@ patch_pyromod_identifier()
 
 from pyrogram import Client
 from config import API_ID, API_HASH, BOT_TOKEN
-from telethon.sync import TelegramClient
 
 
 logging.basicConfig(
@@ -25,7 +24,6 @@ logging.basicConfig(
     level=logging.INFO,
 )
 
-sex = TelegramClient('sexrepo', API_ID, API_HASH).start(bot_token=BOT_TOKEN)
 DEFAULT_SESSION = getenv("DEFAULT_SESSION", "")
 gnbot = None
 if DEFAULT_SESSION:

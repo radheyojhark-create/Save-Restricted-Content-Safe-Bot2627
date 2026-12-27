@@ -1,6 +1,7 @@
 import html
 import os
 import shutil
+import traceback
 
 from pyrogram import Client, StopPropagation, filters
 from pyrogram.enums import MessageMediaType
@@ -325,7 +326,7 @@ async def _send_stream(message, client, owned, msg):
                 await message.reply_text(f"Could not create stream: {exc}")
             except Exception:
                 pass
-        await _report_error(f"Stream failed in chat {getattr(message.chat, "id", "?")}: {exc}")
+        await _report_error(f"Stream failed in chat {getattr(message.chat, "id", "?")}: {exc}\n{traceback.format_exc()[-1500:]}")
     finally:
         if token and not ready:
             delete(token)
@@ -353,7 +354,7 @@ async def stream_command(_, message):
         client, owned, msg = await _prepare(message, user_id)
     except StreamError as exc:
         await message.reply_text(f"Could not create stream: {exc}")
-        await _report_error(f"Stream command failed in chat {getattr(message.chat, "id", "?")}: {exc}")
+        await _report_error(f"Stream command failed in chat {getattr(message.chat, "id", "?")}: {exc}\n{traceback.format_exc()[-1500:]}")
         return
     except Exception:
         await message.reply_text("Could not create stream. Please try again.")
@@ -384,7 +385,7 @@ async def auto_stream(_, message):
         )
     except StreamError as exc:
         await message.reply_text(f"Could not create stream: {exc}")
-        await _report_error(f"Auto stream failed in chat {getattr(message.chat, "id", "?")}: {exc}")
+        await _report_error(f"Auto stream failed in chat {getattr(message.chat, "id", "?")}: {exc}\n{traceback.format_exc()[-1500:]}")
         raise StopPropagation
     except Exception:
         await message.reply_text("Could not create stream. Please try again.")

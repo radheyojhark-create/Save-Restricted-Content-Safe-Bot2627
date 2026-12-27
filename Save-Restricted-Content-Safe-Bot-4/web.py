@@ -179,7 +179,7 @@ PAGE = """<!doctype html>
         <button type="button" data-rate="4">4×</button>
       </div>
     </div>
-    <a class="btn" id="download" href="#">Open original</a>
+    <a class="btn" id="download" href="#" download>Download original</a>
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
@@ -240,7 +240,15 @@ function fmtSize(bytes) {
 function showError(message) {
   loading.hidden = true;
   errorBox.hidden = false;
-  errorBox.textContent = message;
+  errorBox.replaceChildren(document.createTextNode(message));
+  if (META.original_url) {
+    const link = document.createElement('a');
+    link.className = 'btn';
+    link.href = META.original_url;
+    link.download = META.title || 'download';
+    link.textContent = 'Download original';
+    errorBox.append(document.createElement('br'), link);
+  }
   panel.hidden = true;
 }
 
@@ -257,7 +265,7 @@ document.querySelectorAll('[data-rate]').forEach((button) => {
 setRate(1);
 
 download.href = META.original_url || '#';
-download.hidden = META.kind === 'video' || META.kind === 'audio';
+download.setAttribute('download', META.title || 'download');
 fileDownload.href = META.original_url || '#';
 fileDownload.setAttribute('download', META.title || 'download');
 kindEl.textContent = META.kind || '';
@@ -296,7 +304,7 @@ if (META.error) {
   let mediaRecoveryAttempts = 0;
   const playOriginal = () => {
     if (!META.original_url || media.dataset.originalFallback === 'true') {
-      showError('Online playback could not be started. Please create a fresh stream link.');
+      showError('Unable to play this media. Try downloading the original file.');
       return;
     }
     if (window.__hls) {
@@ -312,11 +320,11 @@ if (META.error) {
   };
   media.addEventListener('error', () => {
     if (media.dataset.originalFallback === 'true') {
-      showError('Online playback could not be started. Please create a fresh stream link.');
+      showError('Unable to play this media. Try downloading the original file.');
     } else if (nativeHlsActive) {
       playOriginal();
     } else if (!window.__hls) {
-      showError('Online playback could not be started. Please create a fresh stream link.');
+      showError('Unable to play this media. Try downloading the original file.');
     }
   });
 

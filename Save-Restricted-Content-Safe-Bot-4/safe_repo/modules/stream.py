@@ -98,7 +98,7 @@ async def _prepare(message, user_id, msg_override=None, client=None, owned=False
 async def _download(client, msg, dest_dir, progress=None):
     incoming = dest_dir / "incoming"
     incoming.mkdir(parents=True, exist_ok=True)
-    downloaded = await client.download_media(msg, file=str(incoming), progress=progress)
+    downloaded = await client.download_media(msg, file_name=str(incoming), progress=progress)
     if not downloaded:
         raise StreamError("Media download failed.")
     source = dest_dir / "source"

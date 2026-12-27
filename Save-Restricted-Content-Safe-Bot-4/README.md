@@ -83,6 +83,7 @@ python3 -m safe_repo
 
 ## Deploy on Railway
 - Fork/star the repo, create a Railway project, and deploy from GitHub.
+- Set Railway's root directory to `Save-Restricted-Content-Safe-Bot-4` so Railway finds the Dockerfile.
 - Railway detects the Dockerfile (Python 3.11, ffmpeg, and the bot startup script).
 - Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`.
 - Add a volume mounted at `/app/data` so premium plans, users, login session strings, captions, and words persist. Without a volume, data resets on redeploy.

@@ -1,10 +1,12 @@
 import os
 from flask import Flask
 
+from stream_store import start_cleanup_worker
 from web import register_routes
 
 app = Flask(__name__)
 register_routes(app)
+start_cleanup_worker()
 
 
 @app.route('/')

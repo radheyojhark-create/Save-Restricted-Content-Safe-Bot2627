@@ -8,12 +8,12 @@ from pyrogram import Client, StopPropagation, filters
 from pyrogram.enums import MessageMediaType
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from safe_repo import app, gnbot, report_error
+from safe_repo import app, gnbot, report_error, report_event
 from safe_repo.core import storage
 from progress import Progress, humanbytes
 from streamer import StreamError, build_stream
 from stream_store import create_dir, delete, write_meta
-from stream_utils import extract_link, filename, mime, parse_link
+from stream_utils import extract_link, filename, mime, parse_link, stream_audit_detail
 from config import API_ID, API_HASH
 
 
@@ -273,6 +273,7 @@ async def _send_stream(message, client, owned, msg):
             await tracker.update(4, "Downloading media…")
 
             async def on_download(current, total):
+                os.utime(dest_dir, None)
                 if total:
                     await tracker.update(
                         5 + 30 * current / total,
@@ -285,6 +286,7 @@ async def _send_stream(message, client, owned, msg):
             await tracker.update(38, "Creating adaptive HLS stream…")
 
             async def on_build(percent, note):
+                os.utime(dest_dir, None)
                 await tracker.update(40 + percent * 0.55, note)
 
             meta = await build_stream(
@@ -324,6 +326,15 @@ async def _send_stream(message, client, owned, msg):
                         ]
                     ),
                 )
+            await report_event(
+                "Stream link generated",
+                message,
+                stream_audit_detail(
+                    meta.get("title") or filename(msg, "file"),
+                    meta.get("kind"),
+                    humanbytes(meta.get("size")),
+                ),
+            )
         finally:
             if token and not ready:
                 delete(token)

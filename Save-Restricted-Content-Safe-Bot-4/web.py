@@ -264,6 +264,16 @@ document.querySelectorAll('[data-rate]').forEach((button) => {
 });
 setRate(1);
 
+media.addEventListener('ended', () => {
+  if (!META.complete_url || media.dataset.playbackCompleted === 'true') return;
+  media.dataset.playbackCompleted = 'true';
+  fetch(META.complete_url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    keepalive: true
+  }).catch((error) => console.warn('Could not expire the completed stream:', error));
+});
+
 download.href = META.original_url || '#';
 download.setAttribute('download', META.title || 'download');
 fileDownload.href = META.original_url || '#';
@@ -424,7 +434,17 @@ def register_routes(flask_app):
         meta = stream_store.get(token)
         if not meta:
             abort(404)
+        if meta.get("kind") in {"video", "audio"}:
+            meta["complete_url"] = f"/s/{token}/complete"
         return render_template_string(PAGE, meta=meta)
+
+    @flask_app.post("/s/<token>/complete")
+    def playback_complete(token):
+        if not stream_store.mark_playback_complete(token):
+            abort(404)
+        response = jsonify(status="cleanup_scheduled")
+        response.headers["Cache-Control"] = "no-store"
+        return response, 202
 
     @flask_app.get("/s/<token>/meta")
     def metadata(token):

@@ -33,8 +33,10 @@ from pyrogram.types import Message
 from config import LOG_GROUP
 import cv2
 from telethon import events, Button
+from stream_utils import StreamError, parse_link
     
 
+user_chat_ids = {}
 
 
 async def copy_to_log(message):
@@ -47,24 +49,37 @@ async def copy_to_log(message):
 def thumbnail(sender):
     return f'{sender}.jpg' if os.path.exists(f'{sender}.jpg') else None
 
-async def get_msg(userbot, sender, edit_id, msg_link, i, message):
+async def get_msg(userbot, sender, edit_id, msg_link, i, message, target_chat_id=None):
     edit = ""
     chat = ""
     round_message = False
+    destination_requested = target_chat_id is not None
+    if target_chat_id is None:
+        target_chat_id = user_chat_ids.get(sender, sender)
+        destination_requested = target_chat_id != sender
     if "?single" in msg_link:
         msg_link = msg_link.split("?single")[0]
-    msg_id = int(msg_link.split("/")[-1]) + int(i)
-
-    
-    if 't.me/c/' in msg_link or 't.me/b/' in msg_link:
-        if 't.me/b/' not in msg_link:
-            chat = int('-100' + str(msg_link.split("/")[-2]))
+    try:
+        chat, linked_message_id = parse_link(msg_link)
+        if linked_message_id is None:
+            raise StreamError("A direct Telegram message link is required.")
+        msg_id = linked_message_id + int(i)
+        direct_message = isinstance(chat, int) or destination_requested
+    except StreamError:
+        if "t.me/b/" in msg_link:
+            parts = msg_link.split("?", 1)[0].split("#", 1)[0].rstrip("/").split("/")
+            chat = parts[-2]
+            msg_id = int(parts[-1]) + int(i)
+            direct_message = True
         else:
-            chat = msg_link.split("/")[-2]       
+            msg_id = int(msg_link.split("/")[-1]) + int(i)
+            direct_message = False
+
+    if direct_message:
         file = ""
         try:
-            chatx = message.chat.id
             msg = await userbot.get_messages(chat, msg_id)
+            chatx = message.chat.id
             caption = None
 
             if msg.service is not None:
@@ -73,9 +88,8 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                 return None                          
             if msg.media:
                 if msg.media == MessageMediaType.WEB_PAGE:
-                    target_chat_id = user_chat_ids.get(chatx, chatx)
-                    edit = await app.edit_message_text(target_chat_id, edit_id, "Cloning...")
-                    safe_repo = await app.send_message(sender, msg.text.markdown)
+                    edit = await app.edit_message_text(sender, edit_id, "Cloning...")
+                    safe_repo = await app.send_message(target_chat_id, msg.text.markdown)
                     if msg.pinned_message:
                         try:
                             await safe_repo.pin(both_sides=True)
@@ -86,9 +100,8 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                     return
             if not msg.media:
                 if msg.text:
-                    target_chat_id = user_chat_ids.get(chatx, chatx)
-                    edit = await app.edit_message_text(target_chat_id, edit_id, "Cloning...")
-                    safe_repo = await app.send_message(sender, msg.text.markdown)
+                    edit = await app.edit_message_text(sender, edit_id, "Cloning...")
+                    safe_repo = await app.send_message(target_chat_id, msg.text.markdown)
                     if msg.pinned_message:
                         try:
                             await safe_repo.pin(both_sides=True)
@@ -142,7 +155,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                 duration= metadata['duration']
 
                 if duration <= 300:
-                    safe_repo = await app.send_video(chat_id=sender, video=file, caption=caption, height=height, width=width, duration=duration, thumb=None, progress=progress_bar, progress_args=('**UPLOADING:**\n', edit, time.time())) 
+                    safe_repo = await app.send_video(chat_id=target_chat_id, video=file, caption=caption, height=height, width=width, duration=duration, thumb=None, progress=progress_bar, progress_args=('**UPLOADING:**\n', edit, time.time()))
                     if msg.pinned_message:
                         try:
                             await safe_repo.pin(both_sides=True)
@@ -169,8 +182,6 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                     final_caption = final_caption.replace(word, replace_word)
                 caption = f"{final_caption}\n\n__**{custom_caption}**__" if custom_caption else f"{final_caption}"
 
-                target_chat_id = user_chat_ids.get(chatx, chatx)
-                
                 thumb_path = await screenshot(file, duration, chatx)              
                 try:
                     safe_repo = await app.send_video(
@@ -219,7 +230,6 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                     final_caption = final_caption.replace(word, replace_word)
                 caption = f"{final_caption}\n\n__**{custom_caption}**__" if custom_caption else f"{final_caption}"
 
-                target_chat_id = user_chat_ids.get(sender, sender)
                 safe_repo = await app.send_photo(chat_id=target_chat_id, photo=file, caption=caption)
                 if msg.pinned_message:
                     try:
@@ -246,7 +256,6 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                     final_caption = final_caption.replace(word, replace_word)
                 caption = f"{final_caption}\n\n__**{custom_caption}**__" if custom_caption else f"{final_caption}"
 
-                target_chat_id = user_chat_ids.get(chatx, chatx)
                 try:
                     safe_repo = await app.send_document(
                         chat_id=target_chat_id,
@@ -284,15 +293,27 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
         edit = await app.edit_message_text(sender, edit_id, "Cloning...")
         try:
             chat = msg_link.split("/")[-2]
-            await copy_message_with_chat_id(app, sender, chat, msg_id) 
+            await copy_message_with_chat_id(
+                app,
+                sender,
+                chat,
+                msg_id,
+                target_chat_id=target_chat_id,
+            )
             await edit.delete()
         except Exception as e:
             await app.edit_message_text(sender, edit_id, f'Failed to save: `{msg_link}`\n\nError: {str(e)}')
 
 
-async def copy_message_with_chat_id(client, sender, chat_id, message_id):
-    # Get the user's set chat ID, if available; otherwise, use the original sender ID
-    target_chat_id = user_chat_ids.get(sender, sender)
+async def copy_message_with_chat_id(
+    client,
+    sender,
+    chat_id,
+    message_id,
+    target_chat_id=None,
+):
+    if target_chat_id is None:
+        target_chat_id = user_chat_ids.get(sender, sender)
     
     try:
         # Fetch the message using get_message

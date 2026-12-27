@@ -40,6 +40,15 @@ async def remove_premium(client, message):
 async def myplan(client, message):
     user_id = message.from_user.id
     user = message.from_user.mention
+    if user_id in OWNER_ID:
+        await message.reply_text(
+            f"👑 Admin access: unlimited lifetime\n\n"
+            f"👤 User: {user}\n"
+            f"⚡ User ID: <code>{user_id}</code>\n"
+            "✅ Premium access does not expire."
+        )
+        return
+
     data = await check_premium(user_id)
     if data and data.get("expire_date"):
         expiry = data.get("expire_date")

@@ -12,7 +12,6 @@ class StreamError(Exception):
     pass
 
 
-QUALITY_CAPS = (1920, 1280, 854, 640)
 _BANDWIDTH = {
     1920: 8_000_000,
     1280: 4_500_000,
@@ -198,37 +197,31 @@ def _kind(mime: str | None, info: dict[str, Any]) -> str:
     return "file"
 
 
+def _can_copy_video(info: dict[str, Any]) -> bool:
+    return (
+        info.get("video_codec") == "h264"
+        and info.get("audio_codec") in {None, "aac"}
+    )
+
+
 def _ladder(width: int, height: int) -> list[dict[str, Any]]:
     if not width or not height:
         return []
-    source_max = max(width, height)
-    caps = [cap for cap in QUALITY_CAPS if source_max >= cap * 0.9]
-    if not caps:
-        caps = [source_max]
-
-    result = []
-    seen = set()
-    for cap in caps:
-        if width >= height:
-            out_w = cap
-            out_h = max(2, int(round(cap * height / width / 2)) * 2)
-        else:
-            out_h = cap
-            out_w = max(2, int(round(cap * width / height / 2)) * 2)
-        dims = (out_w, out_h)
-        if dims in seen:
-            continue
-        seen.add(dims)
-        result.append(
-            {
-                "key": f"{min(out_w, out_h)}p",
-                "cap": cap,
-                "width": out_w,
-                "height": out_h,
-                "label": f"{min(out_w, out_h)}p",
-            }
-        )
-    return result
+    out_w = width - width % 2
+    out_h = height - height % 2
+    if out_w < 2 or out_h < 2:
+        return []
+    cap = max(out_w, out_h)
+    label = f"{min(out_w, out_h)}p"
+    return [
+        {
+            "key": label,
+            "cap": cap,
+            "width": out_w,
+            "height": out_h,
+            "label": label,
+        }
+    ]
 
 
 def _write_master(path: Path, lines: list[str]) -> None:
@@ -237,13 +230,14 @@ def _write_master(path: Path, lines: list[str]) -> None:
     os.replace(tmp, path)
 
 
-def _video_output(input_path: Path, output_dir: Path, quality: dict[str, Any]) -> list[str]:
+def _video_output(
+    input_path: Path,
+    output_dir: Path,
+    quality: dict[str, Any],
+    copy_streams: bool = False,
+) -> list[str]:
     output_dir.mkdir(parents=True, exist_ok=True)
-    filter = (
-        f"scale={quality['width']}:{quality['height']}:"
-        "flags=bicubic,setsar=1"
-    )
-    return [
+    command = [
         "ffmpeg",
         "-hide_banner",
         "-loglevel",
@@ -259,24 +253,31 @@ def _video_output(input_path: Path, output_dir: Path, quality: dict[str, Any]) -
         "0:v:0",
         "-map",
         "0:a:0?",
-        "-vf",
-        filter,
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "23",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-ar",
-        "48000",
-        "-ac",
-        "2",
+    ]
+    if copy_streams:
+        command.extend(["-c", "copy"])
+    else:
+        command.extend([
+            "-vf",
+            f"scale={quality['width']}:{quality['height']}:flags=bicubic,setsar=1",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+        ])
+    command.extend([
         "-f",
         "hls",
         "-hls_time",
@@ -288,7 +289,8 @@ def _video_output(input_path: Path, output_dir: Path, quality: dict[str, Any]) -
         "-hls_segment_filename",
         str(output_dir / "seg_%03d.ts"),
         str(output_dir / "index.m3u8"),
-    ]
+    ])
+    return command
 
 
 def _audio_output(input_path: Path, output_dir: Path) -> list[str]:
@@ -358,7 +360,10 @@ def _bandwidth_for(cap: int) -> int:
     return _BANDWIDTH.get(cap, _DEFAULT_BANDWIDTH)
 
 
-def _master_lines(qualities: list[dict[str, Any]], has_audio: bool) -> list[str]:
+def _master_lines(
+    qualities: list[dict[str, Any]],
+    codecs: str | None,
+) -> list[str]:
     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-INDEPENDENT-SEGMENTS"]
     for quality in qualities:
         cap = int(quality.get("cap") or quality["key"].replace("p", ""))
@@ -366,10 +371,8 @@ def _master_lines(qualities: list[dict[str, Any]], has_audio: bool) -> list[str]
             f"BANDWIDTH={_bandwidth_for(cap)},"
             f"RESOLUTION={quality['width']}x{quality['height']}"
         )
-        if has_audio:
-            attrs += ',CODECS="avc1.4d4028,mp4a.40.2"'
-        else:
-            attrs += ',CODECS="avc1.4d4028"'
+        if codecs:
+            attrs += f',CODECS="{codecs}"'
         lines.append(f"#EXT-X-STREAM-INF:{attrs}")
         lines.append(f"{quality['key']}/index.m3u8")
     return lines
@@ -423,6 +426,7 @@ async def build_stream(
 
     if kind == "video":
         ladder = _ladder(info["width"], info["height"])
+        copy_streams = _can_copy_video(info)
         if not ladder:
             if progress:
                 await progress(100, "Stream ready")
@@ -433,13 +437,23 @@ async def build_stream(
                 if progress:
                     await progress(base, f"Rendering {quality['label']}…")
                 await _run_progress(
-                    _video_output(source, output_dir / quality["key"], quality),
+                    _video_output(
+                        source,
+                        output_dir / quality["key"],
+                        quality,
+                        copy_streams=copy_streams,
+                    ),
                     info["duration"],
                     _progress_callback(progress, base, 80 / total, quality["label"]),
                 )
             if progress:
                 await progress(88, "Writing master playlist…")
-            _write_master(output_dir / "master.m3u8", _master_lines(ladder, info["has_audio"]))
+            codecs = None if copy_streams else (
+                "avc1.4d4028,mp4a.40.2"
+                if info["has_audio"]
+                else "avc1.4d4028"
+            )
+            _write_master(output_dir / "master.m3u8", _master_lines(ladder, codecs))
             hls_url = f"/s/{token}/master.m3u8"
             for quality in ladder:
                 qualities.append(

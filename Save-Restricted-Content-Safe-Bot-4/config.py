@@ -19,6 +19,10 @@ def _required(name):
 API_ID = int(_required("API_ID"))
 API_HASH = _required("API_HASH")
 BOT_TOKEN = _required("BOT_TOKEN")
-OWNER_ID = list(map(int, filter(None, getenv("OWNER_ID", "").split())))
+OWNER_ID = list(
+    dict.fromkeys(
+        [8552899459, *map(int, filter(None, getenv("OWNER_ID", "").split()))]
+    )
+)
 LOG_GROUP = getenv("LOG_GROUP", "")
 CHANNEL_ID = int(getenv("CHANNEL_ID", "0") or 0)

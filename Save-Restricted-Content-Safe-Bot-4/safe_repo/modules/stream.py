@@ -12,7 +12,7 @@ from progress import Progress, humanbytes
 from streamer import StreamError, build_stream
 from stream_store import create_dir, delete, write_meta
 from stream_utils import extract_link, filename, mime, parse_link
-from config import API_ID, API_HASH
+from config import API_ID, API_HASH, LOG_GROUP
 
 
 def _public_url():
@@ -42,6 +42,15 @@ async def _get_client(user_id):
         return gnbot, False
     return app, False
 
+
+
+async def _report_error(text):
+    if not LOG_GROUP:
+        return
+    try:
+        await app.send_message(LOG_GROUP, f"⚠️ {text}")
+    except Exception:
+        pass
 
 async def _prepare(message, user_id, msg_override=None, client=None, owned=False):
     if client is None:
@@ -316,6 +325,7 @@ async def _send_stream(message, client, owned, msg):
                 await message.reply_text(f"Could not create stream: {exc}")
             except Exception:
                 pass
+        await _report_error(f"Stream failed in chat {getattr(message.chat, "id", "?")}: {exc}")
     finally:
         if token and not ready:
             delete(token)
@@ -343,6 +353,7 @@ async def stream_command(_, message):
         client, owned, msg = await _prepare(message, user_id)
     except StreamError as exc:
         await message.reply_text(f"Could not create stream: {exc}")
+        await _report_error(f"Stream command failed in chat {getattr(message.chat, "id", "?")}: {exc}")
         return
     except Exception:
         await message.reply_text("Could not create stream. Please try again.")
@@ -373,9 +384,11 @@ async def auto_stream(_, message):
         )
     except StreamError as exc:
         await message.reply_text(f"Could not create stream: {exc}")
+        await _report_error(f"Auto stream failed in chat {getattr(message.chat, "id", "?")}: {exc}")
         raise StopPropagation
     except Exception:
         await message.reply_text("Could not create stream. Please try again.")
+        await _report_error(f"Auto stream failed in chat {getattr(message.chat, "id", "?")}: unexpected error")
         raise StopPropagation
 
     await _send_stream(message, client, owned, msg)

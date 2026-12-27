@@ -406,7 +406,10 @@ async def build_stream(
     info = await _probe_async(source)
     kind = _kind(mime, info)
     if kind == "video" and not info["has_video"]:
-        raise StreamError("No video stream found in this file")
+        if info["has_audio"]:
+            kind = "audio"
+        else:
+            kind = "file"
     if kind == "audio" and not info["has_audio"]:
         raise StreamError("No audio stream found in this file")
 

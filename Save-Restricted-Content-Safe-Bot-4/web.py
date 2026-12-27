@@ -36,6 +36,23 @@ PAGE = """<!doctype html>
   header a { color: #7cc6ff; text-decoration: none; font-weight: 700; }
   header span { color: #8ea0b2; font-size: 13px; }
   main { width: min(1100px, 94vw); margin: 24px auto 48px; }
+  #backdrop {
+    position: fixed;
+    inset: -30px;
+    z-index: -2;
+    background: linear-gradient(135deg, #2a0510, #05070b 55%, #0b0f14);
+    background-size: cover;
+    background-position: center;
+    filter: blur(42px) brightness(0.42) saturate(1.35);
+    opacity: 0.9;
+  }
+  #backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 20% 20%, rgba(255, 70, 110, 0.35), transparent 42%),
+                linear-gradient(180deg, rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.82));
+  }
   #info {
     margin: 0 0 16px;
     padding: 16px 18px;
@@ -121,6 +138,7 @@ PAGE = """<!doctype html>
 </style>
 </head>
 <body>
+<div id="backdrop" style="background-image: url('{{ (meta.poster_url or meta.original_url) if meta.kind in ('video', 'image') else '' }}');"></div>
 <header>
   <a href="/">Safe Stream</a>
   <span id="kind"></span>

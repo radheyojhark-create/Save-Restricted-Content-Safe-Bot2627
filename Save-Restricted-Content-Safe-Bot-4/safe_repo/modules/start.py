@@ -1,6 +1,6 @@
 from pyrogram import filters
 from safe_repo import app
-from safe_repo.core import script
+from safe_repo.core import script, storage
 from safe_repo.core.func import subscribe
 from config import OWNER_ID
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
@@ -19,5 +19,14 @@ async def start(_, message):
     join = await subscribe(_, message)
     if join == 1:
         return
-    await message.reply_text(text=script.START_TXT.format(message.from_user.mention), 
-                               reply_markup=buttons)
+
+    user_id = message.from_user.id if message.from_user else message.chat.id
+    data = await storage.get_data(user_id)
+    logged_in = bool(data and data.get("session"))
+    login_status = "✅ Logged in" if logged_in else "❌ Not logged in"
+
+    text = (
+        script.START_TXT.format(message.from_user.mention)
+        + f"\n\nLogin status: {login_status}\n\nMade By Radhey 😍❤️"
+    )
+    await message.reply_text(text=text, reply_markup=buttons)

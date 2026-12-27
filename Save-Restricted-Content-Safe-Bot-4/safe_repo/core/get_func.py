@@ -6,7 +6,24 @@ import os
 import subprocess
 import requests
 from safe_repo import app
-from safe_repo import sex as gf
+from safe_repo import sex
+
+if sex is None:
+    class _NoopTelethon:
+        def on(self, *args, **kwargs):
+            def decorator(func):
+                return func
+            return decorator
+
+        async def send_message(self, *args, **kwargs):
+            return None
+
+        async def __call__(self, *args, **kwargs):
+            return None
+
+    gf = _NoopTelethon()
+else:
+    gf = sex
 from pyrogram import filters
 from pyrogram.errors import ChannelBanned, ChannelInvalid, ChannelPrivate, ChatIdInvalid, ChatInvalid, PeerIdInvalid
 from pyrogram.enums import MessageMediaType

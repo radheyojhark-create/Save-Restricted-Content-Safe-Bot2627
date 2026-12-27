@@ -47,7 +47,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - CHANNEL_ID : This will be used as Force Subscribe channel
 - LOG_GROUP: Create a Group or Channel add you bot there and forward any message of that channel/group to @userinfobot to know the ID of you channel/group
 
-Data (premium plans, users, bot/user login sessions, captions/words, and in-progress/stream media under `data/stream/`) is stored in `data/` instead of MongoDB. For persistence, keep this folder on a persistent disk/volume on your VPS/server or platform; otherwise data and generated stream links reset on redeploy. A volume is optional for operation, but is recommended to prevent repeated Telegram authorization and flood waits after redeploys.
+Data (premium plans, users, bot/user login sessions, captions, and preferences) is stored in `data/` instead of MongoDB. Keep this folder on a persistent disk/volume to preserve it across redeploys. Temporary stream media uses the operating system's temporary directory by default, separate from `data/`; set `STREAM_DIR` to override it. Temporary stream links can stop working after a restart/redeploy, and stream files are removed after playback or expiry.
 Note : You must make bot admin in both channels
 
 ### Deploy on `VPS`
@@ -93,9 +93,9 @@ Set `LOG_GROUP` to the Telegram log group ID and allow the bot to post there. Th
 - Fork/star the repo, create a Railway project, and deploy from GitHub.
 - Railway can use the root Dockerfile at the repo root. If the build still shows Railpack, set Builder to Dockerfile or set Root Directory to `Save-Restricted-Content-Safe-Bot-4` (it also has a Dockerfile).
 - Railway detects the Dockerfile (Python 3.11, ffmpeg, and the bot startup script).
-- Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`, `STREAM_PUBLIC_URL`, `STREAM_TTL`.
+- Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`, `STREAM_PUBLIC_URL`, `STREAM_TTL`, `STREAM_DIR`.
 - Set `STREAM_PUBLIC_URL` to the Railway service URL (for example `https://your-service.up.railway.app`) so direct-media and `/stream` links return usable public URLs. If it is unset, links point to localhost.
-- Optional: mount a volume at `/app/data` if you want premium plans, users, login session strings, captions, words, generated streams, and daily error-summary history to survive redeploys. The bot runs without a volume; without persistence, generated data and links reset on redeploy. This is not a deploy requirement.
+- Optional: mount a volume at `/app/data` if you want premium plans, users, login session strings, captions, preferences, and daily error-summary history to survive redeploys. The bot runs without a volume, but this app data is lost on redeploy. Stream media is temporary and defaults outside `/app/data` to reduce persistent-volume usage; it may be lost on restart. Set `STREAM_DIR` only if you want a different temporary-media directory.
 - Deploy. The startup script runs a small Flask health/player server on `$PORT` (default 8080) and the bot in the foreground.
 - Direct-media and `/stream` links are unguessable tokens and expire after 1 hour by default (`STREAM_TTL` in seconds). After a video or audio finishes playing, its link stops working and its temporary files are removed after a short grace period. A cleanup worker also removes expired and stale stream files every 5 minutes. The Telegram original is not modified; only the local temporary copy is removed. Links are not password-protected, so share them only as desired.
 - Do not commit `.env` or `*.session` files; `.env` is local-only and gitignored.

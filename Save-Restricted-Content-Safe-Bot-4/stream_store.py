@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import shutil
+import tempfile
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -13,7 +14,7 @@ from pathlib import Path
 
 BASE_DIR = Path(
     os.environ.get("STREAM_DIR")
-    or (Path(__file__).resolve().parent / "data" / "stream")
+    or (Path(tempfile.gettempdir()) / "safe_repo_stream")
 )
 TTL_SECONDS = int(os.environ.get("STREAM_TTL", str(60 * 60)))
 CLEANUP_INTERVAL_SECONDS = 5 * 60
@@ -38,7 +39,9 @@ def new_token():
 
 
 def _prepare():
-    BASE_DIR.mkdir(parents=True, exist_ok=True)
+    BASE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not os.environ.get("STREAM_DIR"):
+        BASE_DIR.chmod(0o700)
 
 
 def _write_json(path, data):
@@ -61,7 +64,7 @@ def create_dir():
     cleanup_expired()
     token = new_token()
     path = _path(token)
-    path.mkdir(parents=True, exist_ok=False)
+    path.mkdir(parents=True, exist_ok=False, mode=0o700)
     return token, path
 
 

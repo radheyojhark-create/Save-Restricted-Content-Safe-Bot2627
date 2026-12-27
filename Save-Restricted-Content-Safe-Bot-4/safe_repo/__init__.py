@@ -221,4 +221,8 @@ async def restrict_bot():
                 "Pyrogram authorization succeeded."
             ),
         )
+    await report_event(
+        "🤖 बॉट अब चालू और उपयोग के लिए तैयार है",
+        detail=f"बॉट: @{BOT_USERNAME}" if BOT_USERNAME else f"बॉट आईडी: {BOT_ID}",
+    )
 

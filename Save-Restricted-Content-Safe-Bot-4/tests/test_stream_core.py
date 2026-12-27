@@ -1,3 +1,4 @@
+import asyncio
 import json
 import shutil
 import tempfile
@@ -7,7 +8,7 @@ from pathlib import Path
 from flask import Flask
 
 import stream_store
-from streamer import _kind, _ladder
+from streamer import StreamError, _kind, _ladder, build_stream
 from stream_utils import extract_link, filename, parse_link
 from web import register_routes
 
@@ -112,6 +113,74 @@ class StreamCoreTests(unittest.TestCase):
                 self.assertEqual(response.mimetype, "video/mp4")
             finally:
                 response.close()
+        finally:
+            stream_store.BASE_DIR = old_base
+            shutil.rmtree(temp, ignore_errors=True)
+
+    def test_build_stream_rejects_directory_and_empty_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source_dir = base / "directory-source"
+            source_dir.mkdir()
+            with self.assertRaisesRegex(StreamError, "not a file"):
+                asyncio.run(
+                    build_stream(source_dir, base, "a" * 64, "video.mp4", "video/mp4")
+                )
+
+            empty_source = base / "empty.mp4"
+            empty_source.touch()
+            with self.assertRaisesRegex(StreamError, "empty"):
+                asyncio.run(
+                    build_stream(empty_source, base / "empty-output", "b" * 64, "video.mp4", "video/mp4")
+                )
+
+    def test_hls_routes_serve_playlists_and_segments(self):
+        old_base = stream_store.BASE_DIR
+        temp = Path(tempfile.mkdtemp())
+        stream_store.BASE_DIR = temp
+        try:
+            token, directory = stream_store.create_dir()
+            (directory / "source").write_bytes(b"source")
+            (directory / "master.m3u8").write_text(
+                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000\n360p/index.m3u8\n",
+                encoding="utf-8",
+            )
+            quality_dir = directory / "360p"
+            quality_dir.mkdir()
+            (quality_dir / "index.m3u8").write_text(
+                "#EXTM3U\n#EXTINF:1,\nseg_000.ts\n#EXT-X-ENDLIST\n",
+                encoding="utf-8",
+            )
+            (quality_dir / "seg_000.ts").write_bytes(b"segment")
+            stream_store.write_meta(
+                token,
+                {
+                    "title": "clip.mp4",
+                    "kind": "video",
+                    "mime": "video/mp4",
+                    "hls": True,
+                    "hls_url": f"/s/{token}/master.m3u8",
+                    "qualities": [{"key": "360p"}],
+                },
+            )
+            flask_app = Flask(__name__)
+            register_routes(flask_app)
+            client = flask_app.test_client()
+
+            master = client.get(f"/s/{token}/master.m3u8")
+            playlist = client.get(f"/s/{token}/360p/index.m3u8")
+            segment = client.get(f"/s/{token}/360p/seg_000.ts")
+            try:
+                self.assertEqual(master.status_code, 200)
+                self.assertEqual(master.mimetype, "application/vnd.apple.mpegurl")
+                self.assertEqual(playlist.status_code, 200)
+                self.assertEqual(playlist.mimetype, "application/vnd.apple.mpegurl")
+                self.assertEqual(segment.status_code, 200)
+                self.assertEqual(segment.mimetype, "video/mp2t")
+            finally:
+                master.close()
+                playlist.close()
+                segment.close()
         finally:
             stream_store.BASE_DIR = old_base
             shutil.rmtree(temp, ignore_errors=True)

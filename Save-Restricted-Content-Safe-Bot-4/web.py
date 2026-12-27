@@ -240,7 +240,15 @@ function fmtSize(bytes) {
 function showError(message) {
   loading.hidden = true;
   errorBox.hidden = false;
-  errorBox.textContent = message;
+  errorBox.replaceChildren(document.createTextNode(message));
+  if (META.original_url) {
+    const link = document.createElement('a');
+    link.className = 'btn';
+    link.href = META.original_url;
+    link.download = META.title || 'download';
+    link.textContent = 'Download original';
+    errorBox.append(document.createElement('br'), link);
+  }
   panel.hidden = true;
 }
 
@@ -291,6 +299,9 @@ if (META.error) {
     media.hidden = false;
     setRate(1);
   };
+  let nativeHlsActive = false;
+  let networkRecoveryAttempted = false;
+  let mediaRecoveryAttempts = 0;
   const playOriginal = () => {
     if (!META.original_url || media.dataset.originalFallback === 'true') {
       showError('Unable to play this media. Try downloading the original file.');
@@ -300,6 +311,7 @@ if (META.error) {
       window.__hls.destroy();
       window.__hls = null;
     }
+    nativeHlsActive = false;
     media.dataset.originalFallback = 'true';
     media.src = META.original_url;
     qualitySel.hidden = true;
@@ -307,7 +319,11 @@ if (META.error) {
     media.load();
   };
   media.addEventListener('error', () => {
-    if (!window.__hls || media.dataset.originalFallback === 'true') {
+    if (media.dataset.originalFallback === 'true') {
+      showError('Unable to play this media. Try downloading the original file.');
+    } else if (nativeHlsActive) {
+      playOriginal();
+    } else if (!window.__hls) {
       showError('Unable to play this media. Try downloading the original file.');
     }
   });
@@ -328,8 +344,14 @@ if (META.error) {
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          playOriginal();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          if (!networkRecoveryAttempted) {
+            networkRecoveryAttempted = true;
+            hls.startLoad();
+          } else {
+            playOriginal();
+          }
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveryAttempts < 2) {
+          mediaRecoveryAttempts += 1;
           hls.recoverMediaError();
         } else {
           playOriginal();
@@ -338,6 +360,7 @@ if (META.error) {
       hls.loadSource(META.hls_url);
       hls.attachMedia(media);
     } else if (media.canPlayType('application/vnd.apple.mpegurl')) {
+      nativeHlsActive = true;
       media.src = META.hls_url;
       reveal();
       media.play().catch(() => {});

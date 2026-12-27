@@ -2,6 +2,7 @@ import html
 import os
 import shutil
 import traceback
+from pathlib import Path
 
 from pyrogram import Client, StopPropagation, filters
 from pyrogram.enums import MessageMediaType
@@ -93,12 +94,25 @@ async def _prepare(message, user_id, msg_override=None, client=None, owned=False
 async def _download(client, msg, dest_dir, progress=None):
     incoming = dest_dir / "incoming"
     incoming.mkdir(parents=True, exist_ok=True)
-    downloaded = await client.download_media(msg, file_name=str(incoming), progress=progress)
+    download_path = incoming / filename(msg, "file")
+    downloaded = await client.download_media(
+        msg,
+        file_name=str(download_path),
+        progress=progress,
+    )
     if not downloaded:
         raise StreamError("Media download failed.")
+    downloaded_path = Path(downloaded)
+    if not downloaded_path.is_file():
+        raise StreamError("Media download did not produce a regular file.")
     source = dest_dir / "source"
-    source.unlink(missing_ok=True)
-    shutil.move(str(downloaded), str(source))
+    if source.is_dir():
+        shutil.rmtree(source)
+    else:
+        source.unlink(missing_ok=True)
+    shutil.move(str(downloaded_path), str(source))
+    if not source.is_file() or source.stat().st_size == 0:
+        raise StreamError("Downloaded media is missing or empty.")
     try:
         incoming.rmdir()
     except OSError:

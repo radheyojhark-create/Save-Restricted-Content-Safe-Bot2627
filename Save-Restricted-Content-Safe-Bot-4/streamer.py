@@ -394,6 +394,10 @@ async def build_stream(
     progress=None,
 ) -> dict[str, Any]:
     source = Path(source)
+    if not source.is_file():
+        raise StreamError("Downloaded media is missing or is not a file.")
+    if source.stat().st_size == 0:
+        raise StreamError("Downloaded media is empty.")
     stored = output_dir / "source"
     if source.resolve() != stored.resolve():
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -408,10 +412,8 @@ async def build_stream(
     if kind == "video" and not info["has_video"]:
         if info["has_audio"]:
             kind = "audio"
-        elif (mime or "").lower().startswith("video/"):
-            kind = "video"
         else:
-            kind = "file"
+            raise StreamError("No video stream was found in the downloaded media.")
     if kind == "audio" and not info["has_audio"]:
         raise StreamError("No audio stream found in this file")
 

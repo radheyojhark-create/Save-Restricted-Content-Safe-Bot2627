@@ -7,13 +7,13 @@ from pyrogram import Client, StopPropagation, filters
 from pyrogram.enums import MessageMediaType
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from safe_repo import app, gnbot
+from safe_repo import app, gnbot, report_error
 from safe_repo.core import storage
 from progress import Progress, humanbytes
 from streamer import StreamError, build_stream
 from stream_store import create_dir, delete, write_meta
 from stream_utils import extract_link, filename, mime, parse_link
-from config import API_ID, API_HASH, LOG_GROUP
+from config import API_ID, API_HASH
 
 
 def _public_url():
@@ -45,13 +45,8 @@ async def _get_client(user_id):
 
 
 
-async def _report_error(text):
-    if not LOG_GROUP:
-        return
-    try:
-        await app.send_message(LOG_GROUP, f"⚠️ {text}")
-    except Exception:
-        pass
+async def _report_error(text, error):
+    await report_error(None, "stream processing", error, detail=text)
 
 async def _prepare(message, user_id, msg_override=None, client=None, owned=False):
     if client is None:
@@ -328,7 +323,10 @@ async def _send_stream(message, client, owned, msg):
                 pass
         _chat_id = getattr(message.chat, "id", "?")
         _tb = traceback.format_exc()[-1500:]
-        await _report_error("Stream failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb)
+        await _report_error(
+            "Stream failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb,
+            exc,
+        )
     finally:
         if token and not ready:
             delete(token)
@@ -358,10 +356,14 @@ async def stream_command(_, message):
         await message.reply_text(f"Could not create stream: {exc}")
         _chat_id = getattr(message.chat, "id", "?")
         _tb = traceback.format_exc()[-1500:]
-        await _report_error("Stream command failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb)
+        await _report_error(
+            "Stream command failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb,
+            exc,
+        )
         return
-    except Exception:
+    except Exception as exc:
         await message.reply_text("Could not create stream. Please try again.")
+        await _report_error("Stream command failed: unexpected error", exc)
         return
     await _send_stream(message, client, owned, msg)
 
@@ -391,12 +393,18 @@ async def auto_stream(_, message):
         await message.reply_text(f"Could not create stream: {exc}")
         _chat_id = getattr(message.chat, "id", "?")
         _tb = traceback.format_exc()[-1500:]
-        await _report_error("Auto stream failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb)
+        await _report_error(
+            "Auto stream failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb,
+            exc,
+        )
         raise StopPropagation
-    except Exception:
+    except Exception as exc:
         await message.reply_text("Could not create stream. Please try again.")
         _chat_id = getattr(message.chat, "id", "?")
-        await _report_error("Auto stream failed in chat " + str(_chat_id) + ": unexpected error")
+        await _report_error(
+            "Auto stream failed in chat " + str(_chat_id) + ": unexpected error",
+            exc,
+        )
         raise StopPropagation
 
     await _send_stream(message, client, owned, msg)

@@ -66,7 +66,7 @@ pip3 install -r requirements.txt
 
 `start.sh` runs the Flask web/player server and the bot together. Set `STREAM_PUBLIC_URL` to your public HTTPS URL (or put a reverse proxy in front of port 8080) so generated links open outside the server; without it, links use `http://localhost:8080`.
 If Telegram returns a flood wait at startup, the bot waits the duration required by Telegram and retries authorization instead of exiting into a restart loop. Avoid manually restarting during the wait.
-Set `LOG_GROUP` to the Telegram log group ID and allow the bot to post there. The bot reports when it is ready, user commands and login outcomes (name, username, and Telegram ID), FloodWait notices/wait expiry, and unhandled Pyrogram handler errors. Startup recovery is reported after authorization succeeds, since an unauthorized bot cannot message the log group. Phone numbers, OTPs, passwords, session strings, and message contents are not included.
+Set `LOG_GROUP` to the Telegram log group ID and allow the bot to post there. The bot reports when it is ready, user commands and login outcomes (name, username, and Telegram ID), FloodWait notices/wait expiry/recovery, and unhandled Pyrogram and stream errors. Repeated issues are counted by UTC day, source, and error type; a daily summary includes occurrence counts and FloodWait duration/recovery totals. Startup recovery is reported after authorization succeeds, since an unauthorized bot cannot message the log group. Phone numbers, OTPs, passwords, session strings, and message contents are not included.
 
 - if you want bot to be running in background then enter `screen -S safe_repo_bot` before `python3 -m safe_repo` 
 - after `python3 -m safe_repo`, click `ctrl+A`, `ctrl+D`
@@ -94,7 +94,7 @@ Set `LOG_GROUP` to the Telegram log group ID and allow the bot to post there. Th
 - Railway detects the Dockerfile (Python 3.11, ffmpeg, and the bot startup script).
 - Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`, `STREAM_PUBLIC_URL`, `STREAM_TTL`.
 - Set `STREAM_PUBLIC_URL` to the Railway service URL (for example `https://your-service.up.railway.app`) so direct-media and `/stream` links return usable public URLs. If it is unset, links point to localhost.
-- Optional: mount a volume at `/app/data` if you want premium plans, users, login session strings, captions, words, and generated streams to survive redeploys. The bot runs without a volume; without persistence, generated data and links reset on redeploy. This is not a deploy requirement.
+- Optional: mount a volume at `/app/data` if you want premium plans, users, login session strings, captions, words, generated streams, and daily error-summary history to survive redeploys. The bot runs without a volume; without persistence, generated data and links reset on redeploy. This is not a deploy requirement.
 - Deploy. The startup script runs a small Flask health/player server on `$PORT` (default 8080) and the bot in the foreground.
 - Direct-media and `/stream` links are unguessable tokens and expire after 24 hours by default (`STREAM_TTL` in seconds). They are not password-protected; share them only as desired.
 - Do not commit `.env` or `*.session` files; `.env` is local-only and gitignored.

@@ -5,7 +5,7 @@ import traceback
 from pyrogram import filters
 from pyrogram.errors import FloodWait, InputUserDeactivated, PeerIdInvalid, UserIsBlocked
 from config import OWNER_ID
-from safe_repo import app, report_error, report_flood_wait
+from safe_repo import app, report_error, report_flood_wait, report_flood_wait_recovered
 from safe_repo.core.storage import get_users
 
 async def send_msg(user_id, message, report_update=None):
@@ -14,7 +14,10 @@ async def send_msg(user_id, message, report_update=None):
     except FloodWait as e:
         await report_flood_wait(report_update, "broadcast delivery", e.value)
         await asyncio.sleep(e.value)
-        return await send_msg(user_id, message, report_update)
+        result = await send_msg(user_id, message, report_update)
+        if not isinstance(result, tuple) or result[0] < 400:
+            await report_flood_wait_recovered(report_update, "broadcast delivery")
+        return result
     except InputUserDeactivated:
         return 400, f"{user_id} : deactivated\n"
     except UserIsBlocked:

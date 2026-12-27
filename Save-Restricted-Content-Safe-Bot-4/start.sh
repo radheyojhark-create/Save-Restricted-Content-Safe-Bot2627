@@ -1,6 +1,7 @@
 #!/bin/sh
 
-PORT="${PORT:-8000}"
+PORT="${PORT:-8080}"
+export PORT
 export FLASK_APP=app
 
 flask run --host 0.0.0.0 --port "$PORT" &

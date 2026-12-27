@@ -4,10 +4,9 @@ pyromod
 opencv-python-headless
 requests
 pytz
-flask
+flask>=3.0,<4
 telethon
 aiojobs
-werkzeug==2.2.2
 PyPDF2
 reportlab
 PyMuPDF

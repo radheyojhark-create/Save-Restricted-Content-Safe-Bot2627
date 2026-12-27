@@ -21,6 +21,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - **`stats`**: Display statistics and insights.
 - **`speedtest`**: Run a network speed test.
 - **`settings`**: Access and modify your settings.
+- **`stream`**: Reply to a media message or send a Telegram link to get a web-player link. Videos are adaptive HLS with quality switching and 0.25x-4x playback speed; audio, images, and files are also supported.
 
 ## Features:
 
@@ -32,6 +33,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - Easy to use and deploy
 - auto pin messages(if they are pinned)
 - login via phone number
+- `/stream` web player with adaptive video quality, all common media types, and speed control up to 4x
 
 ## Deploying Guide - [SAFE REPO](https://t.me/safe_repo)
 
@@ -43,7 +45,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - CHANNEL_ID : This will be used as Force Subscribe channel
 - LOG_GROUP: Create a Group or Channel add you bot there and forward any message of that channel/group to @userinfobot to know the ID of you channel/group
 
-Data (premium plans, users, login sessions, captions/words) is stored in `data/*.json` instead of MongoDB. Keep this folder persistent on your VPS/server; on Heroku/Render/Railway use a persistent disk/volume, otherwise data resets on redeploy.
+Data (premium plans, users, login sessions, captions/words, and in-progress/stream media under `data/stream/`) is stored in `data/` instead of MongoDB. Keep this folder persistent on your VPS/server; on Heroku/Render/Railway use a persistent disk/volume, otherwise data and generated stream links reset on redeploy.
 Note : You must make bot admin in both channels
 
 ### Deploy on `VPS`
@@ -58,8 +60,10 @@ sudo apt install ffmpeg git python3-pip
 git clone your_repo_link
 cd you_repo_name
 pip3 install -r requirements.txt
-python3 -m safe_repo
+./start.sh
 ```
+
+`start.sh` runs the Flask web/player server and the bot together. Set `STREAM_PUBLIC_URL` to your public HTTPS URL (or put a reverse proxy in front of port 8080) so generated links open outside the server; without it, links use `http://localhost:8080`.
 
 - if you want bot to be running in background then enter `screen -S safe_repo_bot` before `python3 -m safe_repo` 
 - after `python3 -m safe_repo`, click `ctrl+A`, `ctrl+D`
@@ -85,9 +89,11 @@ python3 -m safe_repo
 - Fork/star the repo, create a Railway project, and deploy from GitHub.
 - Railway can use the root Dockerfile at the repo root. If the build still shows Railpack, set Builder to Dockerfile or set Root Directory to `Save-Restricted-Content-Safe-Bot-4` (it also has a Dockerfile).
 - Railway detects the Dockerfile (Python 3.11, ffmpeg, and the bot startup script).
-- Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`.
-- Add a volume mounted at `/app/data` so premium plans, users, login session strings, captions, and words persist. Without a volume, data resets on redeploy.
-- Deploy. The startup script runs a small Flask health server on `$PORT` and the bot in the foreground.
+- Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`, `STREAM_PUBLIC_URL`, `STREAM_TTL`.
+- Set `STREAM_PUBLIC_URL` to the Railway service URL (for example `https://your-service.up.railway.app`) so `/stream` returns usable public links. If it is unset, links point to localhost.
+- Add a volume mounted at `/app/data` so premium plans, users, login session strings, captions, words, and generated streams persist. Without a volume, data and stream links reset on redeploy.
+- Deploy. The startup script runs a small Flask health/player server on `$PORT` (default 8080) and the bot in the foreground.
+- `/stream` links are unguessable tokens and expire after 24 hours by default (`STREAM_TTL` in seconds). They are not password-protected; share them only as desired.
 - Do not commit `.env` or `*.session` files; `.env` is local-only and gitignored.
 - If you already have `data/*.json` locally, upload those files to the Railway volume so premium plans, users, and login sessions carry over.
 

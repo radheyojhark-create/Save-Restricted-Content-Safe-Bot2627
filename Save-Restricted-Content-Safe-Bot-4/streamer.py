@@ -1,0 +1,396 @@
+#safe_repo
+
+import asyncio
+import json
+import os
+import shutil
+from pathlib import Path
+from typing import Any
+
+
+class StreamError(Exception):
+    pass
+
+
+QUALITY_CAPS = (1920, 1280, 854, 640)
+_BANDWIDTH = {
+    1920: 8_000_000,
+    1280: 4_500_000,
+    854: 2_200_000,
+    640: 1_200_000,
+}
+_DEFAULT_BANDWIDTH = 900_000
+
+
+async def _async_run(cmd: list[str], timeout: float | None = None) -> tuple[bytes, bytes]:
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except FileNotFoundError as exc:
+        raise StreamError("ffmpeg/ffprobe was not found on the server") from exc
+    try:
+        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout)
+    except asyncio.TimeoutError as exc:
+        process.kill()
+        await process.wait()
+        raise StreamError("Media processing timed out") from exc
+    if process.returncode != 0:
+        detail = stderr.decode("utf-8", errors="replace").strip()
+        raise StreamError(detail[-2000:] or f"Processing failed with code {process.returncode}")
+    return stdout, stderr
+
+
+async def _probe_async(path: Path) -> dict[str, Any]:
+    cmd = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        str(path),
+    ]
+    try:
+        stdout, stderr = await _async_run(cmd)
+    except StreamError as exc:
+        if "not found" in str(exc).lower():
+            raise StreamError("ffprobe was not found on the server") from exc
+        return {
+            "duration": 0.0,
+            "width": 0,
+            "height": 0,
+            "has_video": False,
+            "has_audio": False,
+            "video_codec": None,
+            "audio_codec": None,
+        }
+    try:
+        data = json.loads(stdout.decode("utf-8", errors="replace"))
+    except json.JSONDecodeError:
+        return {
+            "duration": 0.0,
+            "width": 0,
+            "height": 0,
+            "has_video": False,
+            "has_audio": False,
+            "video_codec": None,
+            "audio_codec": None,
+        }
+
+    streams = data.get("streams") or []
+    videos = [s for s in streams if s.get("codec_type") == "video"]
+    audios = [s for s in streams if s.get("codec_type") == "audio"]
+    video = videos[0] if videos else {}
+    audio = audios[0] if audios else {}
+    fmt = data.get("format") or {}
+
+    def number(value):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return 0.0
+
+    duration = number(fmt.get("duration")) or number(video.get("duration")) or number(audio.get("duration"))
+    return {
+        "duration": duration,
+        "width": int(video.get("width") or 0),
+        "height": int(video.get("height") or 0),
+        "has_video": bool(videos),
+        "has_audio": bool(audios),
+        "video_codec": video.get("codec_name"),
+        "audio_codec": audio.get("codec_name"),
+    }
+
+
+def _kind(mime: str | None, info: dict[str, Any]) -> str:
+    mime = (mime or "").lower()
+    generic = {"", "application/octet-stream", "binary/octet-stream"}
+    image_codecs = {"mjpeg", "png", "webp", "gif"}
+    if mime.startswith("image/"):
+        return "image"
+    if mime in generic and info["has_video"] and info.get("video_codec") in image_codecs:
+        return "image"
+    if mime.startswith("video/") or (mime in generic and info["has_video"]):
+        return "video"
+    if mime.startswith("audio/") or (mime in generic and info["has_audio"] and not info["has_video"]):
+        return "audio"
+    if info["has_video"]:
+        return "video"
+    if info["has_audio"]:
+        return "audio"
+    return "file"
+
+
+def _ladder(width: int, height: int) -> list[dict[str, Any]]:
+    if not width or not height:
+        return []
+    source_max = max(width, height)
+    caps = [cap for cap in QUALITY_CAPS if source_max >= cap * 0.9]
+    if not caps:
+        caps = [source_max]
+
+    result = []
+    seen = set()
+    for cap in caps:
+        if width >= height:
+            out_w = cap
+            out_h = max(2, int(round(cap * height / width / 2)) * 2)
+        else:
+            out_h = cap
+            out_w = max(2, int(round(cap * width / height / 2)) * 2)
+        dims = (out_w, out_h)
+        if dims in seen:
+            continue
+        seen.add(dims)
+        result.append(
+            {
+                "key": f"{min(out_w, out_h)}p",
+                "cap": cap,
+                "width": out_w,
+                "height": out_h,
+                "label": f"{min(out_w, out_h)}p",
+            }
+        )
+    return result
+
+
+def _write_master(path: Path, lines: list[str]) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _video_output(input_path: Path, output_dir: Path, quality: dict[str, Any]) -> list[str]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    filter = (
+        f"scale={quality['width']}:{quality['height']}:"
+        "flags=bicubic,setsar=1"
+    )
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-y",
+        "-i",
+        str(input_path),
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-vf",
+        filter,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-f",
+        "hls",
+        "-hls_time",
+        "6",
+        "-hls_playlist_type",
+        "vod",
+        "-hls_flags",
+        "independent_segments",
+        "-hls_segment_filename",
+        str(output_dir / "seg_%03d.ts"),
+        str(output_dir / "index.m3u8"),
+    ]
+
+
+def _audio_output(input_path: Path, output_dir: Path) -> list[str]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-y",
+        "-i",
+        str(input_path),
+        "-map",
+        "0:a:0?",
+        "-vn",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-f",
+        "hls",
+        "-hls_time",
+        "6",
+        "-hls_playlist_type",
+        "vod",
+        "-hls_flags",
+        "independent_segments",
+        "-hls_segment_filename",
+        str(output_dir / "seg_%03d.ts"),
+        str(output_dir / "index.m3u8"),
+    ]
+
+
+async def _run(cmd: list[str], timeout: float | None = None) -> None:
+    await _async_run(cmd, timeout)
+
+
+def _poster_command(input_path: Path, output_path: Path, timestamp: float) -> list[str]:
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-y",
+        "-ss",
+        f"{timestamp:.2f}",
+        "-i",
+        str(input_path),
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=640:-2",
+        str(output_path),
+    ]
+
+
+def _bandwidth_for(cap: int) -> int:
+    return _BANDWIDTH.get(cap, _DEFAULT_BANDWIDTH)
+
+
+def _master_lines(qualities: list[dict[str, Any]], has_audio: bool) -> list[str]:
+    lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-INDEPENDENT-SEGMENTS"]
+    for quality in qualities:
+        cap = int(quality.get("cap") or quality["key"].replace("p", ""))
+        attrs = (
+            f"BANDWIDTH={_bandwidth_for(cap)},"
+            f"RESOLUTION={quality['width']}x{quality['height']}"
+        )
+        if has_audio:
+            attrs += ',CODECS="avc1.4d4028,mp4a.40.2"'
+        else:
+            attrs += ',CODECS="avc1.4d4028"'
+        lines.append(f"#EXT-X-STREAM-INF:{attrs}")
+        lines.append(f"{quality['key']}/index.m3u8")
+    return lines
+
+
+def _audio_master_lines() -> list[str]:
+    return [
+        "#EXTM3U",
+        "#EXT-X-VERSION:3",
+        "#EXT-X-INDEPENDENT-SEGMENTS",
+        '#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"',
+        "audio/index.m3u8",
+    ]
+
+
+async def build_stream(
+    source: Path,
+    output_dir: Path,
+    token: str,
+    title: str,
+    mime: str | None,
+) -> dict[str, Any]:
+    source = Path(source)
+    stored = output_dir / "source"
+    if source.resolve() != stored.resolve():
+        output_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, stored)
+        source = stored
+
+    info = await _probe_async(source)
+    kind = _kind(mime, info)
+    if kind == "video" and not info["has_video"]:
+        raise StreamError("No video stream found in this file")
+    if kind == "audio" and not info["has_audio"]:
+        raise StreamError("No audio stream found in this file")
+
+    poster_url = None
+    qualities: list[dict[str, Any]] = []
+    hls_url = None
+
+    if kind == "video":
+        ladder = _ladder(info["width"], info["height"])
+        if not ladder:
+            raise StreamError("Could not determine video dimensions")
+        for quality in ladder:
+            quality_dir = output_dir / quality["key"]
+            await _run(_video_output(source, quality_dir, quality))
+        _write_master(output_dir / "master.m3u8", _master_lines(ladder, info["has_audio"]))
+        hls_url = f"/s/{token}/master.m3u8"
+        for quality in ladder:
+            qualities.append(
+                {
+                    "label": quality["label"],
+                    "key": quality["key"],
+                    "width": quality["width"],
+                    "height": quality["height"],
+                    "url": f"/s/{token}/{quality['key']}/index.m3u8",
+                }
+            )
+        timestamp = 1.0 if info["duration"] > 2 else 0.0
+        poster = output_dir / "poster.jpg"
+        try:
+            await _run(_poster_command(source, poster, timestamp))
+            if poster.is_file():
+                poster_url = f"/s/{token}/poster.jpg"
+        except StreamError:
+            poster.unlink(missing_ok=True)
+
+    elif kind == "audio":
+        audio_dir = output_dir / "audio"
+        await _run(_audio_output(source, audio_dir))
+        _write_master(output_dir / "master.m3u8", _audio_master_lines())
+        hls_url = f"/s/{token}/master.m3u8"
+        qualities = [
+            {
+                "label": "Audio 128k",
+                "key": "audio",
+                "width": None,
+                "height": None,
+                "url": f"/s/{token}/audio/index.m3u8",
+            }
+        ]
+
+    meta = {
+        "title": title,
+        "kind": kind,
+        "mime": mime or "application/octet-stream",
+        "duration": round(info["duration"], 3) if info["duration"] else None,
+        "width": info["width"] or None,
+        "height": info["height"] or None,
+        "has_audio": bool(info["has_audio"]),
+        "size": source.stat().st_size,
+        "hls": hls_url is not None,
+        "hls_url": hls_url,
+        "qualities": qualities,
+        "poster_url": poster_url,
+        "original_url": f"/s/{token}/original",
+    }
+    return meta
+
+
+def cleanup_dir(path: Path) -> None:
+    shutil.rmtree(path, ignore_errors=True)

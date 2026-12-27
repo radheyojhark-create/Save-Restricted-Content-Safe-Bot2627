@@ -1,0 +1,397 @@
+#safe_repo
+
+import mimetypes
+from pathlib import Path
+
+from flask import abort, jsonify, render_template_string, send_file, send_from_directory
+
+import stream_store
+
+
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>{{ meta.title }} | Stream</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #0b0f14;
+    color: #e8eef5;
+    font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 22px;
+    border-bottom: 1px solid #1e2833;
+  }
+  header a { color: #7cc6ff; text-decoration: none; font-weight: 700; }
+  header span { color: #8ea0b2; font-size: 13px; }
+  main { width: min(1100px, 94vw); margin: 24px auto 48px; }
+  #player-card {
+    background: #111820;
+    border: 1px solid #1e2833;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  #media {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    object-fit: contain;
+  }
+  #image {
+    display: block;
+    width: 100%;
+    max-height: 80vh;
+    object-fit: contain;
+    background: #000;
+  }
+  #loading, #error {
+    padding: 42px 24px;
+    text-align: center;
+    color: #a9b8c6;
+  }
+  #error { color: #ff9b9b; }
+  #file-card { padding: 40px 24px; text-align: center; }
+  #file-card .icon { font-size: 42px; margin-bottom: 12px; }
+  #file-card h1 { font-size: 20px; margin: 0 0 6px; overflow-wrap: anywhere; }
+  #file-card p { color: #8ea0b2; margin: 0 0 20px; }
+  #panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-top: 16px;
+    padding: 14px 16px;
+    background: #111820;
+    border: 1px solid #1e2833;
+    border-radius: 14px;
+  }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  label { display: flex; align-items: center; gap: 8px; color: #a9b8c6; }
+  select {
+    background: #0b0f14;
+    color: #e8eef5;
+    border: 1px solid #2b3947;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font: inherit;
+  }
+  .speeds { display: flex; flex-wrap: wrap; gap: 6px; }
+  .speeds button, .btn {
+    background: #18212b;
+    color: #dce6ee;
+    border: 1px solid #2b3947;
+    border-radius: 8px;
+    padding: 8px 11px;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .speeds button:hover, .btn:hover { background: #20303d; }
+  .speeds button.active { background: #2f6fbf; border-color: #2f6fbf; color: #fff; }
+  .btn { font-weight: 600; }
+  [hidden] { display: none !important; }
+  @media (max-width: 600px) {
+    header { padding: 14px 16px; }
+    main { width: 94vw; margin-top: 16px; }
+    #panel { align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">Safe Stream</a>
+  <span id="kind"></span>
+</header>
+<main>
+  <section id="player-card">
+    <div id="loading">Preparing player…</div>
+    <video id="media" controls playsinline hidden></video>
+    <img id="image" alt="" hidden>
+    <div id="file-card" hidden>
+      <div class="icon">⬇</div>
+      <h1 id="file-title"></h1>
+      <p id="file-meta"></p>
+      <a class="btn" id="file-download" href="#" download>Download file</a>
+    </div>
+    <div id="error" hidden></div>
+  </section>
+  <section id="panel" hidden>
+    <div class="row">
+      <label for="quality">Quality
+        <select id="quality"><option value="-1">Auto</option></select>
+      </label>
+      <div class="speeds" aria-label="Playback speed">
+        <button type="button" data-rate="0.25">0.25×</button>
+        <button type="button" data-rate="0.5">0.5×</button>
+        <button type="button" data-rate="0.75">0.75×</button>
+        <button type="button" data-rate="1" class="active">1×</button>
+        <button type="button" data-rate="1.25">1.25×</button>
+        <button type="button" data-rate="1.5">1.5×</button>
+        <button type="button" data-rate="1.75">1.75×</button>
+        <button type="button" data-rate="2">2×</button>
+        <button type="button" data-rate="3">3×</button>
+        <button type="button" data-rate="4">4×</button>
+      </div>
+    </div>
+    <a class="btn" id="download" href="#" download>Download original</a>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<script>
+const META = {{ meta|tojson }};
+const media = document.getElementById('media');
+const image = document.getElementById('image');
+const loading = document.getElementById('loading');
+const errorBox = document.getElementById('error');
+const fileCard = document.getElementById('file-card');
+const fileTitle = document.getElementById('file-title');
+const fileMeta = document.getElementById('file-meta');
+const fileDownload = document.getElementById('file-download');
+const panel = document.getElementById('panel');
+const qualitySel = document.getElementById('quality');
+const download = document.getElementById('download');
+const kindEl = document.getElementById('kind');
+
+if (META.poster_url) media.poster = META.poster_url;
+
+function fmtSize(bytes) {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let index = 0;
+  let value = bytes;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value.toFixed(value >= 10 || index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+function showError(message) {
+  loading.hidden = true;
+  errorBox.hidden = false;
+  errorBox.textContent = message;
+  panel.hidden = true;
+}
+
+function setRate(rate) {
+  try { media.playbackRate = rate; } catch (e) {}
+  document.querySelectorAll('[data-rate]').forEach((button) => {
+    button.classList.toggle('active', parseFloat(button.dataset.rate) === rate);
+  });
+}
+
+document.querySelectorAll('[data-rate]').forEach((button) => {
+  button.addEventListener('click', () => setRate(parseFloat(button.dataset.rate)));
+});
+setRate(1);
+
+download.href = META.original_url || '#';
+download.setAttribute('download', META.title || 'download');
+fileDownload.href = META.original_url || '#';
+fileDownload.setAttribute('download', META.title || 'download');
+kindEl.textContent = META.kind || '';
+
+if (META.error) {
+  showError(META.error);
+} else if (META.kind === 'image') {
+  loading.hidden = true;
+  panel.hidden = false;
+  qualitySel.hidden = true;
+  document.querySelectorAll('.speeds').forEach((element) => {
+    element.hidden = true;
+  });
+  image.hidden = false;
+  image.src = META.original_url;
+  image.alt = META.title || '';
+} else if (META.kind === 'file') {
+  loading.hidden = true;
+  panel.hidden = false;
+  qualitySel.hidden = true;
+  document.querySelectorAll('.speeds').forEach((element) => {
+    element.hidden = true;
+  });
+  fileCard.hidden = false;
+  fileTitle.textContent = META.title || 'File';
+  fileMeta.textContent = `${META.mime || 'unknown file type'} • ${fmtSize(META.size)}`;
+} else if (META.kind === 'video' || META.kind === 'audio') {
+  const reveal = () => {
+    loading.hidden = true;
+    panel.hidden = false;
+    media.hidden = false;
+    setRate(1);
+  };
+
+  if (META.hls_url) {
+    if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls({ startLevel: -1 });
+      window.__hls = hls;
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        qualitySel.innerHTML = '<option value="-1">Auto</option>' +
+          hls.levels.map((level, index) =>
+            `<option value="${index}">${level.height ? level.height + 'p' : 'Level ' + (index + 1)}</option>`
+          ).join('');
+        qualitySel.hidden = hls.levels.length <= 1;
+        reveal();
+        media.play().catch(() => {});
+      });
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          hls.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();
+        } else {
+          showError('Unable to play this video.');
+          hls.destroy();
+        }
+      });
+      hls.loadSource(META.hls_url);
+      hls.attachMedia(media);
+    } else if (media.canPlayType('application/vnd.apple.mpegurl')) {
+      media.src = META.hls_url;
+      reveal();
+      media.play().catch(() => {});
+    } else if (META.original_url) {
+      media.src = META.original_url;
+      qualitySel.hidden = true;
+      reveal();
+      media.play().catch(() => {});
+    } else {
+      showError('Unsupported browser for HLS playback.');
+    }
+  } else if (META.original_url) {
+    media.src = META.original_url;
+    qualitySel.hidden = true;
+    reveal();
+    media.play().catch(() => {});
+  } else {
+    showError('No playable source found.');
+  }
+} else {
+  showError('Unsupported media type.');
+}
+
+qualitySel.addEventListener('change', () => {
+  if (window.__hls) window.__hls.currentLevel = Number(qualitySel.value);
+});
+</script>
+</body>
+</html>
+"""
+
+
+def _mimetype(path: Path) -> str:
+    if path.suffix.lower() == ".m3u8":
+        return "application/vnd.apple.mpegurl"
+    if path.suffix.lower() == ".ts":
+        return "video/mp2t"
+    guessed, _ = mimetypes.guess_type(path.name)
+    return guessed or "application/octet-stream"
+
+
+def _qualification(meta: dict, qual: str) -> bool:
+    if qual == "audio" and meta.get("kind") == "audio":
+        return True
+    return any(item.get("key") == qual for item in meta.get("qualities") or [])
+
+
+def register_routes(flask_app):
+    @flask_app.get("/healthz")
+    def healthz():
+        return jsonify(status="ok")
+
+    @flask_app.get("/s/<token>")
+    def player_redirect(token):
+        from flask import redirect
+
+        return redirect(f"/s/{token}/", code=302)
+
+    @flask_app.get("/s/<token>/")
+    def player(token):
+        meta = stream_store.get(token)
+        if not meta:
+            abort(404)
+        return render_template_string(PAGE, meta=meta)
+
+    @flask_app.get("/s/<token>/meta")
+    def metadata(token):
+        meta = stream_store.get(token)
+        if not meta:
+            abort(404)
+        response = jsonify(meta)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @flask_app.get("/s/<token>/master.m3u8")
+    def master(token):
+        meta = stream_store.get(token)
+        if not meta or not meta.get("hls"):
+            abort(404)
+        return _send_token_file(token, "master.m3u8", "application/vnd.apple.mpegurl", 300)
+
+    @flask_app.get("/s/<token>/<qual>/index.m3u8")
+    def playlist(token, qual):
+        meta = stream_store.get(token)
+        if not meta or not _qualification(meta, qual):
+            abort(404)
+        return _send_token_file(token, f"{qual}/index.m3u8", "application/vnd.apple.mpegurl", 300)
+
+    @flask_app.get("/s/<token>/<qual>/<path:filename>")
+    def segment(token, qual, filename):
+        meta = stream_store.get(token)
+        if not meta or not _qualification(meta, qual):
+            abort(404)
+        return _send_token_file(token, f"{qual}/{filename}", _mimetype(Path(filename)), 86400)
+
+    @flask_app.get("/s/<token>/poster.jpg")
+    def poster(token):
+        meta = stream_store.get(token)
+        if not meta or not meta.get("poster_url"):
+            abort(404)
+        return _send_token_file(token, "poster.jpg", "image/jpeg", 86400)
+
+    @flask_app.get("/s/<token>/original")
+    def original(token):
+        meta = stream_store.get(token)
+        if not meta:
+            abort(404)
+        source = stream_store._path(token) / "source"
+        if not source.is_file():
+            abort(404)
+        attachment = meta.get("kind") not in {"video", "audio", "image"}
+        response = send_file(
+            source,
+            mimetype=meta.get("mime") or "application/octet-stream",
+            as_attachment=attachment,
+            download_name=meta.get("title") or "file",
+            conditional=True,
+        )
+        response.headers["Cache-Control"] = "private, max-age=3600"
+        return response
+
+
+def _send_token_file(token: str, relative: str, mimetype: str, max_age: int):
+    path = stream_store._path(token) / relative
+    if not path.is_file():
+        abort(404)
+    response = send_from_directory(
+        stream_store._path(token),
+        relative,
+        mimetype=mimetype,
+        max_age=max_age,
+    )
+    response.headers["Cache-Control"] = f"public, max-age={max_age}"
+    return response

@@ -57,7 +57,7 @@ async def single_link(_, message):
             await msg.edit_text(f"Link: `{link}`\n\n**Error:** {str(e)}")
                     
     except FloodWait as fw:
-        await msg.edit_text(f'Try again after {fw.x} seconds due to floodwait from telegram.')
+        await msg.edit_text(f'Try again after {fw.value} seconds due to floodwait from telegram.')
     except Exception as e:
         await msg.edit_text(f"Link: `{link}`\n\n**Error:** {str(e)}")
 
@@ -126,7 +126,7 @@ async def batch_link(_, message):
             await app.send_message(message.chat.id, f"Error: {str(e)}")
                     
     except FloodWait as fw:
-        await app.send_message(message.chat.id, f'Try again after {fw.x} seconds due to floodwait from Telegram.')
+        await app.send_message(message.chat.id, f'Try again after {fw.value} seconds due to floodwait from Telegram.')
     except Exception as e:
         await app.send_message(message.chat.id, f"Error: {str(e)}")
 

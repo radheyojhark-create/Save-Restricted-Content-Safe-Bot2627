@@ -74,7 +74,7 @@ async def restrict_bot():
             await app.start()
             break
         except FloodWait as exc:
-            wait = max(1, int(exc.x))
+            wait = max(1, int(exc.value))
             logging.warning(
                 "Telegram rate-limited bot authorization for %s seconds; "
                 "retrying after the required wait.",

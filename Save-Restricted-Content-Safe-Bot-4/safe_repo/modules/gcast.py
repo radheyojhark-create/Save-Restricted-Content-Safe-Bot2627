@@ -10,7 +10,7 @@ async def send_msg(user_id, message):
     try:
         await message.copy(chat_id=user_id)
     except FloodWait as e:
-        await asyncio.sleep(e.x)
+        await asyncio.sleep(e.value)
         return send_msg(user_id, message)
     except InputUserDeactivated:
         return 400, f"{user_id} : deactivated\n"

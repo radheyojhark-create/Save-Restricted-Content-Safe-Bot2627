@@ -20,4 +20,4 @@ async def start(_, message):
     if join == 1:
         return
     await message.reply_text(text=script.START_TXT.format(message.from_user.mention), 
-                              reply_markup=buttons)
+                               reply_markup=buttons)

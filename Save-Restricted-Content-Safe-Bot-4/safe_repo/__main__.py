@@ -5,9 +5,10 @@ import importlib
 import pyrogram.utils
 from pyrogram import idle
 from safe_repo.modules import ALL_MODULES
+from safe_repo import restrict_bot
 from aiojobs import create_scheduler
 pyrogram.utils.MIN_CHANNEL_ID = -1009999999999
-from safe_repo.core.mongo.plans_db import check_and_remove_expired_users
+from safe_repo.core.storage import check_and_remove_expired_users
 
 loop = asyncio.get_event_loop()
 
@@ -21,6 +22,8 @@ async def safe_repo_boot():
     for all_module in ALL_MODULES:
         importlib.import_module("safe_repo.modules." + all_module)
     print("»»»» ʙᴏᴛ ᴅᴇᴘʟᴏʏ sᴜᴄᴄᴇssғᴜʟʟʏ ✨ 🎉")
+
+    await restrict_bot()
 
     # Start the background task for checking expired users
     asyncio.create_task(schedule_expiry_check())

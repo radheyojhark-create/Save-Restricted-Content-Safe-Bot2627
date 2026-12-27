@@ -1,1 +1,1 @@
-worker: python -m safe_repo
+worker: ./start.sh

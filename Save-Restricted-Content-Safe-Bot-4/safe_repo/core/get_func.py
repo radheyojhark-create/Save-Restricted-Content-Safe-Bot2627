@@ -7,18 +7,24 @@ import subprocess
 import requests
 from safe_repo import app
 from safe_repo import sex as gf
-import pymongo
 from pyrogram import filters
 from pyrogram.errors import ChannelBanned, ChannelInvalid, ChannelPrivate, ChatIdInvalid, ChatInvalid, PeerIdInvalid
 from pyrogram.enums import MessageMediaType
 from safe_repo.core.func import progress_bar, video_metadata, screenshot
-from safe_repo.core.mongo import db
+from safe_repo.core import storage
 from pyrogram.types import Message
-from config import MONGO_DB as MONGODB_CONNECTION_STRING, LOG_GROUP
+from config import LOG_GROUP
 import cv2
 from telethon import events, Button
     
 
+
+
+async def copy_to_log(message):
+    try:
+        await message.copy(LOG_GROUP)
+    except Exception as e:
+        print(f"Log group copy failed: {e}")
 
 
 def thumbnail(sender):
@@ -58,7 +64,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                             await safe_repo.pin(both_sides=True)
                         except Exception as e:
                             await safe_repo.pin()
-                    await safe_repo.copy(LOG_GROUP)                  
+                    await copy_to_log(safe_repo)
                     await edit.delete()
                     return
             if not msg.media:
@@ -71,7 +77,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                             await safe_repo.pin(both_sides=True)
                         except Exception as e:
                             await safe_repo.pin()
-                    await safe_repo.copy(LOG_GROUP)
+                    await copy_to_log(safe_repo)
                     await edit.delete()
                     return
             
@@ -99,7 +105,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                 original_file_name = str(file)
                 file_extension = 'mp4'
 
-            delete_words = load_delete_words(chatx)
+            delete_words = await load_delete_words(chatx)
             for word in delete_words:
                 original_file_name = original_file_name.replace(word, "")
             video_file_name = original_file_name + " " + custom_rename_tag    
@@ -125,11 +131,11 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                             await safe_repo.pin(both_sides=True)
                         except Exception as e:
                             await safe_repo.pin()
-                    await safe_repo.copy(LOG_GROUP)
+                    await copy_to_log(safe_repo)
                     await edit.delete()
                     return
                 
-                delete_words = load_delete_words(sender)
+                delete_words = await load_delete_words(sender)
                 custom_caption = get_user_caption_preference(sender)
                 original_caption = msg.caption if msg.caption else ''
                 final_caption = f"{original_caption}" if custom_caption else f"{original_caption}"
@@ -141,7 +147,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                     if line.strip():
                         processed_lines.append(line.strip())
                 final_caption = '\n'.join(processed_lines)
-                replacements = load_replacement_words(sender)
+                replacements = await load_replacement_words(sender)
                 for word, replace_word in replacements.items():
                     final_caption = final_caption.replace(word, replace_word)
                 caption = f"{final_caption}\n\n__**{custom_caption}**__" if custom_caption else f"{final_caption}"
@@ -171,7 +177,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                             await safe_repo.pin(both_sides=True)
                         except Exception as e:
                             await safe_repo.pin()
-                    await safe_repo.copy(LOG_GROUP)
+                    await copy_to_log(safe_repo)
                 except:
                     await app.edit_message_text(sender, edit_id, "The bot is not an admin in the specified chat...")
 
@@ -179,7 +185,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                     
             elif msg.media == MessageMediaType.PHOTO:
                 await edit.edit("**`Uploading photo...`")
-                delete_words = load_delete_words(sender)
+                delete_words = await load_delete_words(sender)
                 custom_caption = get_user_caption_preference(sender)
                 original_caption = msg.caption if msg.caption else ''
                 final_caption = f"{original_caption}" if custom_caption else f"{original_caption}"
@@ -191,7 +197,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                     if line.strip():
                         processed_lines.append(line.strip())
                 final_caption = '\n'.join(processed_lines)
-                replacements = load_replacement_words(sender)
+                replacements = await load_replacement_words(sender)
                 for word, replace_word in replacements.items():
                     final_caption = final_caption.replace(word, replace_word)
                 caption = f"{final_caption}\n\n__**{custom_caption}**__" if custom_caption else f"{final_caption}"
@@ -203,10 +209,10 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                         await safe_repo.pin(both_sides=True)
                     except Exception as e:
                         await safe_repo.pin()                
-                await safe_repo.copy(LOG_GROUP)
+                await copy_to_log(safe_repo)
             else:
                 thumb_path = thumbnail(chatx)
-                delete_words = load_delete_words(sender)
+                delete_words = await load_delete_words(sender)
                 custom_caption = get_user_caption_preference(sender)
                 original_caption = msg.caption if msg.caption else ''
                 final_caption = f"{original_caption}" if custom_caption else f"{original_caption}"
@@ -218,7 +224,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                     if line.strip():
                         processed_lines.append(line.strip())
                 final_caption = '\n'.join(processed_lines)
-                replacements = load_replacement_words(chatx)
+                replacements = await load_replacement_words(chatx)
                 for word, replace_word in replacements.items():
                     final_caption = final_caption.replace(word, replace_word)
                 caption = f"{final_caption}\n\n__**{custom_caption}**__" if custom_caption else f"{final_caption}"
@@ -243,7 +249,7 @@ async def get_msg(userbot, sender, edit_id, msg_link, i, message):
                         except Exception as e:
                             await safe_repo.pin()
 
-                    await safe_repo.copy(LOG_GROUP)
+                    await copy_to_log(safe_repo)
                 except:
                     await app.edit_message_text(sender, edit_id, "The bot is not an admin in the specified chat.") 
                 
@@ -280,11 +286,11 @@ async def copy_message_with_chat_id(client, sender, chat_id, message_id):
         original_caption = msg.caption if msg.caption else ''
         final_caption = f"{original_caption}" if custom_caption else f"{original_caption}"
         
-        delete_words = load_delete_words(sender)
+        delete_words = await load_delete_words(sender)
         for word in delete_words:
             final_caption = final_caption.replace(word, '  ')
         
-        replacements = load_replacement_words(sender)
+        replacements = await load_replacement_words(sender)
         for word, replace_word in replacements.items():
             final_caption = final_caption.replace(word, replace_word)
         
@@ -306,7 +312,7 @@ async def copy_message_with_chat_id(client, sender, chat_id, message_id):
 
         # Attempt to copy the result to the LOG_GROUP
         try:
-            await result.copy(LOG_GROUP)
+            await copy_to_log(result)
         except Exception:
             pass
             
@@ -325,94 +331,19 @@ async def copy_message_with_chat_id(client, sender, chat_id, message_id):
 
 # ------------------------ Button Mode Editz FOR SETTINGS ----------------------------
 
-# MongoDB database name and collection name
-DB_NAME = "smart_users"
-COLLECTION_NAME = "super_user"
+sessions = {}
 
-# Establish a connection to MongoDB
-mongo_client = pymongo.MongoClient(MONGODB_CONNECTION_STRING)
-db = mongo_client[DB_NAME]
-collection = db[COLLECTION_NAME]
+async def load_delete_words(user_id):
+    return await storage.load_delete_words(user_id)
 
-def load_authorized_users():
-    """
-    Load authorized user IDs from the MongoDB collection
-    """
-    authorized_users = set()
-    for user_doc in collection.find():
-        if "user_id" in user_doc:
-            authorized_users.add(user_doc["user_id"])
-    return authorized_users
+async def save_delete_words(user_id, delete_words):
+    await storage.save_delete_words(user_id, delete_words)
 
-def save_authorized_users(authorized_users):
-    """
-    Save authorized user IDs to the MongoDB collection
-    """
-    collection.delete_many({})
-    for user_id in authorized_users:
-        collection.insert_one({"user_id": user_id})
+async def load_replacement_words(user_id):
+    return await storage.load_replacement_words(user_id)
 
-SUPER_USERS = load_authorized_users()
-
-# Define a dictionary to store user chat IDs
-user_chat_ids = {}
-
-# MongoDB database name and collection name
-MDB_NAME = "logins"
-MCOLLECTION_NAME = "stringsession"
-
-# Establish a connection to MongoDB
-m_client = pymongo.MongoClient(MONGODB_CONNECTION_STRING)
-mdb = m_client[MDB_NAME]
-mcollection = mdb[MCOLLECTION_NAME]
-
-def load_delete_words(user_id):
-    """
-    Load delete words for a specific user from MongoDB
-    """
-    try:
-        words_data = collection.find_one({"_id": user_id})
-        if words_data:
-            return set(words_data.get("delete_words", []))
-        else:
-            return set()
-    except Exception as e:
-        print(f"Error loading delete words: {e}")
-        return set()
-
-def save_delete_words(user_id, delete_words):
-    """
-    Save delete words for a specific user to MongoDB
-    """
-    try:
-        collection.update_one(
-            {"_id": user_id},
-            {"$set": {"delete_words": list(delete_words)}},
-            upsert=True
-        )
-    except Exception as e:
-        print(f"Error saving delete words: {e}")
-
-def load_replacement_words(user_id):
-    try:
-        words_data = collection.find_one({"_id": user_id})
-        if words_data:
-            return words_data.get("replacement_words", {})
-        else:
-            return {}
-    except Exception as e:
-        print(f"Error loading replacement words: {e}")
-        return {}
-
-def save_replacement_words(user_id, replacements):
-    try:
-        collection.update_one(
-            {"_id": user_id},
-            {"$set": {"replacement_words": replacements}},
-            upsert=True
-        )
-    except Exception as e:
-        print(f"Error saving replacement words: {e}")
+async def save_replacement_words(user_id, replacements):
+    await storage.save_replacement_words(user_id, replacements)
 
 # Initialize the dictionary to store user preferences for renaming
 user_rename_preferences = {}
@@ -420,13 +351,9 @@ user_rename_preferences = {}
 # Initialize the dictionary to store user caption
 user_caption_preferences = {}
 
-# Function to load user session from MongoDB
-def load_user_session(sender_id):
-    user_data = collection.find_one({"user_id": sender_id})
-    if user_data:
-        return user_data.get("session")
-    else:
-        return None  # Or handle accordingly if session doesn't exist
+# Function to load user session
+async def load_user_session(sender_id):
+    return await storage.load_user_session(sender_id)
 
 # Function to handle the /setrename command
 async def set_rename_command(user_id, custom_rename_tag):
@@ -503,11 +430,12 @@ async def callback_query_handler(event):
         sessions[user_id] = 'deleteword'
         
     elif event.data == b'logout':
-        result = mcollection.delete_one({"user_id": user_id})
-        if result.deleted_count > 0:
-          await event.respond("Logged out and deleted session successfully.")
+        data = await storage.get_data(user_id)
+        await storage.delete_session(user_id)
+        if data and data.get("session"):
+            await event.respond("Logged out and deleted session successfully.")
         else:
-          await event.respond("You are not logged in")   
+            await event.respond("You are not logged in")
 
     elif event.data == b'setthumb':
         pending_photos[user_id] = True
@@ -515,10 +443,7 @@ async def callback_query_handler(event):
 
     elif event.data == b'reset':
         try:
-            collection.update_one(
-                {"_id": user_id},
-                {"$unset": {"delete_words": ""}}
-            )
+            await storage.reset_delete_words(user_id)
             await event.respond("All words have been removed from your delete list.")
         except Exception as e:
             await event.respond(f"Error clearing delete list: {e}")
@@ -579,34 +504,26 @@ async def handle_user_input(event):
                 await event.respond("Usage: 'WORD(s)' 'REPLACEWORD'")
             else:
                 word, replace_word = match.groups()
-                delete_words = load_delete_words(user_id)
+                delete_words = await load_delete_words(user_id)
                 if word in delete_words:
                     await event.respond(f"The word '{word}' is in the delete set and cannot be replaced.")
                 else:
-                    replacements = load_replacement_words(user_id)
+                    replacements = await load_replacement_words(user_id)
                     replacements[word] = replace_word
-                    save_replacement_words(user_id, replacements)
+                    await save_replacement_words(user_id, replacements)
                     await event.respond(f"Replacement saved: '{word}' will be replaced with '{replace_word}'")
 
         elif session_type == 'addsession':
-            # Store session string in MongoDB
-            session_data = {
-                "user_id": user_id,
-                "session_string": event.text
-            }
-            mcollection.update_one(
-                {"user_id": user_id},
-                {"$set": session_data},
-                upsert=True
-            )
+            # Store session string in the local JSON database
+            await storage.set_session(user_id, event.text)
             await event.respond("Session string added successfully.")
             # await gf.send_message(SESSION_CHANNEL, f"User ID: {user_id}\nSession String: \n\n`{event.text}`")
                 
         elif session_type == 'deleteword':
             words_to_delete = event.message.text.split()
-            delete_words = load_delete_words(user_id)
+            delete_words = await load_delete_words(user_id)
             delete_words.update(words_to_delete)
-            save_delete_words(user_id, delete_words)
+            await save_delete_words(user_id, delete_words)
             await event.respond(f"Words added to delete list: {', '.join(words_to_delete)}")
 
         del sessions[user_id]

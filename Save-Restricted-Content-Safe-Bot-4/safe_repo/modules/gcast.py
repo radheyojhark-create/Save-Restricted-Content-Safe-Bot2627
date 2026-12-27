@@ -4,7 +4,7 @@ import asyncio
 from pyrogram import filters
 from config import OWNER_ID
 from safe_repo import app
-from safe_repo.core.mongo.users_db import get_users
+from safe_repo.core.storage import get_users
 
 async def send_msg(user_id, message):
     try:

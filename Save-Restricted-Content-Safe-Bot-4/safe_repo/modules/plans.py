@@ -6,7 +6,11 @@ import datetime, time
 from safe_repo import app
 from config import OWNER_ID
 from safe_repo.core.func import get_seconds
-from safe_repo.core.mongo import plans_db  
+from safe_repo.core.storage import (
+    add_premium,
+    check_premium,
+    remove_premium,
+)
 from pyrogram import filters 
 
 
@@ -16,10 +20,10 @@ async def remove_premium(client, message):
     if len(message.command) == 2:
         user_id = int(message.command[1])  
         user = await client.get_users(user_id)
-        data = await plans_db.check_premium(user_id)  
+        data = await check_premium(user_id)
         
         if data and data.get("_id"):
-            await plans_db.remove_premium(user_id)
+            await remove_premium(user_id)
             await message.reply_text("ᴜꜱᴇʀ ʀᴇᴍᴏᴠᴇᴅ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ !")
             await client.send_message(
                 chat_id=user_id,
@@ -36,7 +40,7 @@ async def remove_premium(client, message):
 async def myplan(client, message):
     user_id = message.from_user.id
     user = message.from_user.mention
-    data = await plans_db.check_premium(user_id)  
+    data = await check_premium(user_id)
     if data and data.get("expire_date"):
         expiry = data.get("expire_date")
         expiry_ist = expiry.astimezone(pytz.timezone("Asia/Kolkata"))
@@ -63,7 +67,7 @@ async def get_premium(client, message):
     if len(message.command) == 2:
         user_id = int(message.command[1])
         user = await client.get_users(user_id)
-        data = await plans_db.check_premium(user_id)  
+        data = await check_premium(user_id)
         if data and data.get("expire_date"):
             expiry = data.get("expire_date") 
             expiry_ist = expiry.astimezone(pytz.timezone("Asia/Kolkata"))
@@ -97,8 +101,8 @@ async def give_premium_cmd_handler(client, message):
         seconds = await get_seconds(time)
         if seconds > 0:
             expiry_time = datetime.datetime.now() + datetime.timedelta(seconds=seconds)  
-            await plans_db.add_premium(user_id, expiry_time)  
-            data = await plans_db.check_premium(user_id)
+            await add_premium(user_id, expiry_time)
+            data = await check_premium(user_id)
             expiry = data.get("expire_date")   
             expiry_str_in_ist = expiry.astimezone(pytz.timezone("Asia/Kolkata")).strftime("%d-%m-%Y\n⏱️ ᴇxᴘɪʀʏ ᴛɪᴍᴇ : %I:%M:%S %p")         
             await message.reply_text(f"ᴘʀᴇᴍɪᴜᴍ ᴀᴅᴅᴇᴅ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ✅\n\n👤 ᴜꜱᴇʀ : {user.mention}\n⚡ ᴜꜱᴇʀ ɪᴅ : <code>{user_id}</code>\n⏰ ᴘʀᴇᴍɪᴜᴍ ᴀᴄᴄᴇꜱꜱ : <code>{time}</code>\n\n⏳ ᴊᴏɪɴɪɴɢ ᴅᴀᴛᴇ : {current_time}\n\n⌛️ ᴇxᴘɪʀʏ ᴅᴀᴛᴇ : {expiry_str_in_ist} \n\n__**Powered by safe_repo__**", disable_web_page_preview=True)

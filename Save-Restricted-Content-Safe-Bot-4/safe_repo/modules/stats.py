@@ -3,8 +3,7 @@
 from safe_repo import app
 from pyrogram import filters
 from config import OWNER_ID
-from safe_repo.core.mongo.users_db import get_users, add_user, get_user
-from safe_repo.core.mongo.plans_db import premium_users
+from safe_repo.core.storage import add_user, get_user, get_users, premium_users
 
 
 

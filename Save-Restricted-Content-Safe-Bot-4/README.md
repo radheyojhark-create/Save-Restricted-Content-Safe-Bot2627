@@ -42,15 +42,15 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - OWNER_ID : Go to @missrose_bot on telegram and send `/info` to know your ID
 - CHANNEL_ID : This will be used as Force Subscribe channel
 - LOG_GROUP: Create a Group or Channel add you bot there and forward any message of that channel/group to @userinfobot to know the ID of you channel/group
-- MONGO_DB: It is recommended to use your mongoDB to avoid session hacks and all
+
+Data (premium plans, users, login sessions, captions/words) is stored in `data/*.json` instead of MongoDB. Keep this folder persistent on your VPS/server; on Heroku/Render/Railway use a persistent disk/volume, otherwise data resets on redeploy.
 Note : You must make bot admin in both channels
 
 ### Deploy on `VPS`
 
 Easy Method:
 - Fork repo
-- Go to ```config.py``` as below
-- Fill variables inside the double quoted commas `""`  
+- Copy `.env.example` to `.env` and fill the values (or export the same variables in your shell)
 - Now run following commands one by one...
 ```
 sudo apt update
@@ -81,7 +81,16 @@ python3 -m safe_repo
 - Done ✅
 
 
-## Koyeb Deployment
+## Deploy on Railway
+- Fork/star the repo, create a Railway project, and deploy from GitHub.
+- Railway detects the Dockerfile (Python 3.11, ffmpeg, and the bot startup script).
+- Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`.
+- Add a volume mounted at `/app/data` so premium plans, users, login session strings, captions, and words persist. Without a volume, data resets on redeploy.
+- Deploy. The startup script runs a small Flask health server on `$PORT` and the bot in the foreground.
+- Do not commit `.env` or `*.session` files; `.env` is local-only and gitignored.
+- If you already have `data/*.json` locally, upload those files to the Railway volume so premium plans, users, and login sessions carry over.
+
+## Deploy on Koyeb
 
 - Fork and star the repo
 - edit `config.py` same as guided for VPS deployment (you can edit on koyeb also by filling enviroment variables)
@@ -97,7 +106,7 @@ Visit [Terms](https://github.com/safe-repo/Save-Restricted-Content-Safe-Bot/blob
 # Updates
 ## Update: 16 Aug 2024
 
-- Added `/logout` command to delete the session files from `mongodb` and `local memory`
+- Added `/logout` command to delete the session files from local storage
 - Fixed premium membership auto expiration (after subscription ends).
  
 ## Update: 7 JULY 2024

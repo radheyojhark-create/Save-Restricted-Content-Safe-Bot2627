@@ -7,7 +7,7 @@ from safe_repo import app , gnbot
 from config import API_ID, API_HASH
 from safe_repo.core.get_func import get_msg
 from safe_repo.core.func import *
-from safe_repo.core.mongo import db
+from safe_repo.core.storage import get_data
 from pyrogram.errors import FloodWait
 
 
@@ -27,7 +27,7 @@ async def single_link(_, message):
             return
      
         msg = await message.reply("Processing...")
-        data = await db.get_data(user_id)
+        data = await get_data(user_id)
         
         if data and data.get("session"):
             session = data.get("session")
@@ -37,6 +37,8 @@ async def single_link(_, message):
             except:
                 return await msg.edit_text("Login expired /login again...")
         else:
+            if gnbot is None:
+                return await msg.edit_text("Please /login first to save this content...")
             userbot = gnbot
         try:
             if 't.me/+' in link:
@@ -79,7 +81,7 @@ async def batch_link(_, message):
         return
     
     try:     
-        data = await db.get_data(user_id)
+        data = await get_data(user_id)
         
         if data and data.get("session"):
             session = data.get("session")
@@ -89,6 +91,8 @@ async def batch_link(_, message):
             except:
                 return await app.send_message(message.chat.id, "Your login expired ... /login again")
         else:
+            if gnbot is None:
+                return await app.send_message(message.chat.id, "Please /login first to save this content...")
             userbot = gnbot
 
         try:

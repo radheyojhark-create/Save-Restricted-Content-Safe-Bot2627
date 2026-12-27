@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.session
+*.session-journal
+data/
+.env
+.env.*
+!.env.example

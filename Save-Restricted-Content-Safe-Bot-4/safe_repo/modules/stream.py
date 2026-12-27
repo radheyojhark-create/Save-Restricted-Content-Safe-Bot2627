@@ -1,7 +1,7 @@
 import os
 import shutil
 
-from pyrogram import Client, filters
+from pyrogram import Client, StopPropagation, filters
 from pyrogram.enums import MessageMediaType
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -41,28 +41,32 @@ async def _get_client(user_id):
     return app, False
 
 
-async def _prepare(message, user_id):
-    reply = message.reply_to_message
+async def _prepare(message, user_id, msg_override=None, client=None, owned=False):
+    if client is None:
+        try:
+            client, owned = await _get_client(user_id)
+        except Exception as exc:
+            raise StreamError("Could not load the user session. Please /login again.") from exc
     try:
-        client, owned = await _get_client(user_id)
-    except Exception as exc:
-        raise StreamError("Could not load the user session. Please /login again.") from exc
-    try:
-        if reply is not None:
-            if owned:
-                msg = await client.get_messages(reply.chat.id, reply.id)
-            else:
-                msg = reply
+        if msg_override is not None:
+            msg = msg_override
         else:
-            link = extract_link(message)
-            if link is None:
-                raise StreamError("No media found.")
-            chat, message_id = parse_link(link)
-            if message_id is None:
-                result = await client.get_messages(chat, limit=1)
-                msg = result[0] if result else None
+            reply = message.reply_to_message
+            if reply is not None:
+                if owned:
+                    msg = await client.get_messages(reply.chat.id, reply.id)
+                else:
+                    msg = reply
             else:
-                msg = await client.get_messages(chat, message_id)
+                link = extract_link(message)
+                if link is None:
+                    raise StreamError("No media found.")
+                chat, message_id = parse_link(link)
+                if message_id is None:
+                    result = await client.get_messages(chat, limit=1)
+                    msg = result[0] if result else None
+                else:
+                    msg = await client.get_messages(chat, message_id)
 
         if msg is None or getattr(msg, "empty", False):
             raise StreamError("Message not found. Check the link and try again.")
@@ -94,27 +98,12 @@ async def _download(client, msg, dest_dir):
         pass
     return source
 
-
-@app.on_message(filters.command("stream"), group=-1)
-async def stream_command(_, message):
-    user_id = message.from_user.id if message.from_user else message.chat.id
-    reply = message.reply_to_message
-    link = None if reply is not None else extract_link(message)
-
-    if reply is None and link is None:
-        await message.reply_text(
-            "Usage: reply to a media message and send /stream, "
-            "or send /stream followed by a direct t.me link."
-        )
-        return
-
-    client = None
-    owned = False
+async def _send_stream(message, client, owned, msg):
     token = None
     ready = False
+    status = None
     try:
         status = await message.reply_text("Preparing your stream…")
-        client, owned, msg = await _prepare(message, user_id)
         token, dest_dir = create_dir()
         try:
             await status.edit_text("Downloading media…")
@@ -128,7 +117,6 @@ async def stream_command(_, message):
                 mime(msg),
             )
             write_meta(token, meta)
-            ready = True
 
             player_url = f"{_public_url()}/s/{token}/"
             original_url = f"{_public_url()}/s/{token}/original"
@@ -157,7 +145,7 @@ async def stream_command(_, message):
         else:
             message_text = "Could not create stream. Please try again."
         try:
-            if "status" in locals():
+            if status is not None:
                 await status.edit_text(message_text)
             else:
                 await message.reply_text(message_text)
@@ -171,3 +159,57 @@ async def stream_command(_, message):
                 await client.disconnect()
             except Exception:
                 pass
+
+
+@app.on_message(filters.command("stream"), group=-1)
+async def stream_command(_, message):
+    reply = message.reply_to_message
+    link = None if reply is not None else extract_link(message)
+
+    if reply is None and link is None:
+        await message.reply_text(
+            "Media sent directly is streamed automatically. "
+            "For a link, send /stream followed by a direct t.me link."
+        )
+        return
+
+    user_id = message.from_user.id if message.from_user else message.chat.id
+    try:
+        client, owned, msg = await _prepare(message, user_id)
+    except StreamError as exc:
+        await message.reply_text(f"Could not create stream: {exc}")
+        return
+    except Exception:
+        await message.reply_text("Could not create stream. Please try again.")
+        return
+    await _send_stream(message, client, owned, msg)
+
+
+@app.on_message(filters.media & ~filters.command("stream"), group=-2)
+async def auto_stream(_, message):
+    if getattr(message, "service", None):
+        return
+    if not getattr(message, "media", None):
+        return
+    if message.media == MessageMediaType.WEB_PAGE:
+        return
+
+    user_id = message.from_user.id if message.from_user else message.chat.id
+    client, owned = app, False
+    try:
+        _, _, msg = await _prepare(
+            message,
+            user_id,
+            msg_override=message,
+            client=client,
+            owned=owned,
+        )
+    except StreamError as exc:
+        await message.reply_text(f"Could not create stream: {exc}")
+        raise StopPropagation
+    except Exception:
+        await message.reply_text("Could not create stream. Please try again.")
+        raise StopPropagation
+
+    await _send_stream(message, client, owned, msg)
+    raise StopPropagation

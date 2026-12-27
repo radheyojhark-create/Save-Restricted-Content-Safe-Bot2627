@@ -21,7 +21,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - **`stats`**: Display statistics and insights.
 - **`speedtest`**: Run a network speed test.
 - **`settings`**: Access and modify your settings.
-- **`stream`**: Reply to a media message or send a Telegram link to get a web-player link. Videos are adaptive HLS with quality switching and 0.25x-4x playback speed; audio, images, and files are also supported.
+- **`stream`**: Media sent directly to the bot is streamed automatically. You can also reply to a media message or send a Telegram link with `/stream` to get a web-player link. Videos are adaptive HLS with quality switching and 0.25x-4x playback speed; audio, images, and files are also supported.
 
 ## Features:
 
@@ -33,7 +33,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - Easy to use and deploy
 - auto pin messages(if they are pinned)
 - login via phone number
-- `/stream` web player with adaptive video quality, all common media types, and speed control up to 4x
+- Auto web player for media sent directly to the bot, plus `/stream` for links; adaptive video quality, all common media types, and speed control up to 4x
 
 ## Deploying Guide - [SAFE REPO](https://t.me/safe_repo)
 
@@ -90,10 +90,10 @@ pip3 install -r requirements.txt
 - Railway can use the root Dockerfile at the repo root. If the build still shows Railpack, set Builder to Dockerfile or set Root Directory to `Save-Restricted-Content-Safe-Bot-4` (it also has a Dockerfile).
 - Railway detects the Dockerfile (Python 3.11, ffmpeg, and the bot startup script).
 - Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`, `STREAM_PUBLIC_URL`, `STREAM_TTL`.
-- Set `STREAM_PUBLIC_URL` to the Railway service URL (for example `https://your-service.up.railway.app`) so `/stream` returns usable public links. If it is unset, links point to localhost.
+- Set `STREAM_PUBLIC_URL` to the Railway service URL (for example `https://your-service.up.railway.app`) so direct-media and `/stream` links return usable public URLs. If it is unset, links point to localhost.
 - Add a volume mounted at `/app/data` so premium plans, users, login session strings, captions, words, and generated streams persist. Without a volume, data and stream links reset on redeploy.
 - Deploy. The startup script runs a small Flask health/player server on `$PORT` (default 8080) and the bot in the foreground.
-- `/stream` links are unguessable tokens and expire after 24 hours by default (`STREAM_TTL` in seconds). They are not password-protected; share them only as desired.
+- Direct-media and `/stream` links are unguessable tokens and expire after 24 hours by default (`STREAM_TTL` in seconds). They are not password-protected; share them only as desired.
 - Do not commit `.env` or `*.session` files; `.env` is local-only and gitignored.
 - If you already have `data/*.json` locally, upload those files to the Railway volume so premium plans, users, and login sessions carry over.
 

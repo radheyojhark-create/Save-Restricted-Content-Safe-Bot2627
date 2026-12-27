@@ -1,3 +1,4 @@
+import html
 import os
 import shutil
 
@@ -98,6 +99,140 @@ async def _download(client, msg, dest_dir):
         pass
     return source
 
+def _format_duration(seconds):
+    try:
+        total = int(float(seconds))
+    except (TypeError, ValueError):
+        return ""
+    if total <= 0:
+        return ""
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def _format_size(size):
+    try:
+        value = float(size)
+    except (TypeError, ValueError):
+        return ""
+    if value <= 0:
+        return ""
+    units = ["B", "KB", "MB", "GB", "TB"]
+    index = 0
+    while value >= 1024 and index < len(units) - 1:
+        value /= 1024
+        index += 1
+    return f"{value:.1f} {units[index]}" if index else f"{int(value)} B"
+
+
+def _build_caption(msg, meta, player_url, original_url):
+    title = str(meta.get("title") or filename(msg, "file") or "Media")
+    title = html.escape(title[:300])
+    kind = meta.get("kind")
+    details = []
+    if meta.get("duration"):
+        duration = _format_duration(meta["duration"])
+        if duration:
+            details.append(f"⏱ {duration}")
+    if kind == "video" and meta.get("width") and meta.get("height"):
+        details.append(f"🎞 {meta['width']}x{meta['height']}")
+    if meta.get("size"):
+        size = _format_size(meta["size"])
+        if size:
+            details.append(f"💾 {size}")
+    if kind == "video" and meta.get("has_audio"):
+        details.append("🎵 Audio")
+    if kind == "video" and meta.get("qualities"):
+        labels = [str(q.get("label") or q.get("key")) for q in meta["qualities"]]
+        if labels:
+            details.append("🎞 " + ", ".join(labels))
+    detail_line = f" {' • '.join(details)}" if details else ""
+    player = html.escape(player_url, quote=True)
+    original = html.escape(original_url, quote=True)
+    return (
+        "🚀 <b>Your stream is ready</b>\n"
+        f"🎬 <b>{title}</b>\n"
+        f"{detail_line}\n"
+        "▶ <b>Click to watch online:</b>\n"
+        f'<a href="{player}">{player}</a>\n\n'
+        f"⬇ <a href=\"{original}\">Download original</a>\n\n"
+        "🌈 🔵 🟢 🟡 🟠 🔴 🟣 <b>Made by radhey</b> ❤️😍 🌈"
+    )
+
+
+async def _send_media_message(message, msg, meta, source, poster, player_url, original_url):
+    chat_id = message.chat.id
+    caption = _build_caption(msg, meta, player_url, original_url)
+    kind = meta.get("kind")
+    source = str(source)
+    poster = str(poster) if poster and poster.exists() else None
+
+    if kind == "video":
+        kwargs = {"caption": caption, "supports_streaming": True, "parse_mode": "HTML"}
+        if poster:
+            kwargs["thumb"] = poster
+        if meta.get("duration") is not None:
+            kwargs["duration"] = meta["duration"]
+        if meta.get("width") is not None:
+            kwargs["width"] = meta["width"]
+        if meta.get("height") is not None:
+            kwargs["height"] = meta["height"]
+        try:
+            await app.send_video(chat_id, video=source, **kwargs)
+            return True
+        except Exception:
+            pass
+    elif kind == "image":
+        try:
+            await app.send_photo(chat_id, photo=source, caption=caption, parse_mode="HTML")
+            return True
+        except Exception:
+            pass
+    elif kind == "audio":
+        kwargs = {"caption": caption, "parse_mode": "HTML"}
+        if meta.get("duration") is not None:
+            kwargs["duration"] = meta["duration"]
+        if meta.get("title"):
+            kwargs["title"] = meta["title"]
+        try:
+            await app.send_audio(chat_id, audio=source, **kwargs)
+            return True
+        except Exception:
+            pass
+    else:
+        try:
+            await app.send_document(chat_id, document=source, caption=caption, parse_mode="HTML")
+            return True
+        except Exception:
+            pass
+
+    if poster:
+        try:
+            await app.send_photo(chat_id, photo=poster, caption=caption, parse_mode="HTML")
+            return True
+        except Exception:
+            pass
+    try:
+        await message.reply_text(
+            caption,
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton("▶ Open player", url=player_url),
+                        InlineKeyboardButton("⬇ Original", url=original_url),
+                    ]
+                ]
+            ),
+        )
+        return True
+    except Exception:
+        return False
+
+
 async def _send_stream(message, client, owned, msg):
     token = None
     ready = False
@@ -120,17 +255,29 @@ async def _send_stream(message, client, owned, msg):
 
             player_url = f"{_public_url()}/s/{token}/"
             original_url = f"{_public_url()}/s/{token}/original"
-            await message.reply_text(
-                f"Your stream is ready:\n\n{player_url}",
-                reply_markup=InlineKeyboardMarkup(
-                    [
-                        [
-                            InlineKeyboardButton("▶ Open player", url=player_url),
-                            InlineKeyboardButton("⬇ Original", url=original_url),
-                        ]
-                    ]
-                ),
+            poster = dest_dir / "poster.jpg"
+            sent = await _send_media_message(
+                message,
+                msg,
+                meta,
+                dest_dir / "source",
+                poster,
+                player_url,
+                original_url,
             )
+            if not sent:
+                caption = _build_caption(msg, meta, player_url, original_url)
+                await message.reply_text(
+                    caption,
+                    reply_markup=InlineKeyboardMarkup(
+                        [
+                            [
+                                InlineKeyboardButton("▶ Open player", url=player_url),
+                                InlineKeyboardButton("⬇ Original", url=original_url),
+                            ]
+                        ]
+                    ),
+                )
             try:
                 await status.delete()
             except Exception:
@@ -185,7 +332,7 @@ async def stream_command(_, message):
     await _send_stream(message, client, owned, msg)
 
 
-@app.on_message(filters.media & ~filters.command("stream"), group=-2)
+@app.on_message(filters.media & ~filters.command("stream") & ~filters.me, group=-2)
 async def auto_stream(_, message):
     if getattr(message, "service", None):
         return

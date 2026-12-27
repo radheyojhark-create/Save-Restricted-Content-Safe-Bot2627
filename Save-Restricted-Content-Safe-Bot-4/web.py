@@ -36,6 +36,16 @@ PAGE = """<!doctype html>
   header a { color: #7cc6ff; text-decoration: none; font-weight: 700; }
   header span { color: #8ea0b2; font-size: 13px; }
   main { width: min(1100px, 94vw); margin: 24px auto 48px; }
+  #info {
+    margin: 0 0 16px;
+    padding: 16px 18px;
+    background: #111820;
+    border: 1px solid #1e2833;
+    border-radius: 14px;
+  }
+  #info h1 { margin: 0 0 6px; font-size: 22px; overflow-wrap: anywhere; }
+  #info p { margin: 0; color: #9fabba; overflow-wrap: anywhere; }
+  #info .footer { margin-top: 10px; color: #ffd166; font-weight: 700; }
   #player-card {
     background: #111820;
     border: 1px solid #1e2833;
@@ -116,6 +126,11 @@ PAGE = """<!doctype html>
   <span id="kind"></span>
 </header>
 <main>
+  <section id="info">
+    <h1 id="title">Stream</h1>
+    <p id="meta"></p>
+    <div class="footer">🌈 Made by radhey ❤️😍 🌈</div>
+  </section>
   <section id="player-card">
     <div id="loading">Preparing player…</div>
     <video id="media" controls playsinline hidden></video>
@@ -160,12 +175,37 @@ const fileCard = document.getElementById('file-card');
 const fileTitle = document.getElementById('file-title');
 const fileMeta = document.getElementById('file-meta');
 const fileDownload = document.getElementById('file-download');
+const titleEl = document.getElementById('title');
+const metaEl = document.getElementById('meta');
 const panel = document.getElementById('panel');
 const qualitySel = document.getElementById('quality');
 const download = document.getElementById('download');
 const kindEl = document.getElementById('kind');
 
 if (META.poster_url) media.poster = META.poster_url;
+
+function fmtDuration(seconds) {
+  if (!seconds) return '';
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}` : `${minutes}:${String(secs).padStart(2, '0')}`;
+}
+
+function renderMeta() {
+  titleEl.textContent = META.title || 'Stream';
+  const bits = [];
+  if (META.duration) bits.push(fmtDuration(META.duration));
+  if (META.width && META.height) bits.push(`${META.width}x${META.height}`);
+  if (META.size) bits.push(fmtSize(META.size));
+  if (META.qualities && META.qualities.length) {
+    bits.push(META.qualities.map((quality) => quality.label || quality.key).join(', '));
+  }
+  metaEl.textContent = bits.join(' • ') || (META.mime || '');
+}
+
+renderMeta();
 
 function fmtSize(bytes) {
   if (!bytes) return '0 B';

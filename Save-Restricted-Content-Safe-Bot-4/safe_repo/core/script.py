@@ -19,7 +19,7 @@ HELP SECTION 📝
 
 🔒 /login - Login to your userbot session.
 
-📦 /batch - Send a range of up to 10 messages; choose Y/N to select a destination.
+📦 /batch - Send any-size message range; choose Y/N to select a destination.
 
 ⛔ /cancel - Stop batch processing.
 """
@@ -43,7 +43,7 @@ But, send it like this: https://t.me/c/xxxxxxx/second_id (remove first id and on
 
 - If the bot says "Have you joined the channel?" then just log in again to the bot and try.
 
-- For `/batch`, send the first and last direct message links. Choose `Y` to send all media to another chat, then send a public link (`https://t.me/username/message_id`) or a private message link (`https://t.me/c/chat_id/message_id`). The bot must already have access to the destination and permission to post.
+- For `/batch`, send the first and last direct message links. There is no fixed message-count cap; Telegram FloodWaits and the built-in pause between messages still apply. Choose `Y` to send all media to another chat, then send a public link (`https://t.me/username/message_id`) or a private message link (`https://t.me/c/chat_id/message_id`). The bot must already have access to the destination and permission to post.
 
 - If your batch is stuck, then use /stop.
 """

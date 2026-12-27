@@ -87,10 +87,10 @@ class StreamCoreTests(unittest.TestCase):
 
     def test_batch_links_accept_public_and_private_message_links(self):
         self.assertEqual(
-            parse_batch_links(
+            list(parse_batch_links(
                 "https://t.me/cet102026/344",
                 "https://t.me/cet102026/346?single",
-            ),
+            )),
             [
                 "https://t.me/cet102026/344",
                 "https://t.me/cet102026/345",
@@ -98,36 +98,39 @@ class StreamCoreTests(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            parse_batch_links(
+            list(parse_batch_links(
                 "https://t.me/c/1234567890/344",
                 "https://t.me/c/1234567890/345",
-            ),
+            )),
             [
                 "https://t.me/c/1234567890/344",
                 "https://t.me/c/1234567890/345",
             ],
         )
         self.assertEqual(
-            parse_batch_links(
+            list(parse_batch_links(
                 "https://t.me/c/1234567890/50/344",
                 "https://t.me/c/1234567890/50/345",
-            ),
+            )),
             [
                 "https://t.me/c/1234567890/50/344",
                 "https://t.me/c/1234567890/50/345",
             ],
         )
 
+    def test_batch_links_supports_large_ranges_lazily(self):
+        links = parse_batch_links(
+            "https://t.me/cet102026/344",
+            "https://t.me/cet102026/10344",
+        )
+        self.assertEqual(next(links), "https://t.me/cet102026/344")
+        self.assertEqual(next(links), "https://t.me/cet102026/345")
+
     def test_batch_links_reject_invalid_ranges(self):
         with self.assertRaisesRegex(StreamError, "same chat"):
             parse_batch_links(
                 "https://t.me/firstchannel/344",
                 "https://t.me/secondchannel/345",
-            )
-        with self.assertRaisesRegex(StreamError, "cannot exceed"):
-            parse_batch_links(
-                "https://t.me/cet102026/344",
-                "https://t.me/cet102026/354",
             )
         with self.assertRaisesRegex(StreamError, "same chat and topic"):
             parse_batch_links(

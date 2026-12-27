@@ -75,7 +75,7 @@ def parse_link(link):
     raise StreamError("Use a reply to a media message or a direct t.me link like https://t.me/channel/123.")
 
 
-def parse_batch_links(start_link, end_link, max_messages=10):
+def parse_batch_links(start_link, end_link):
     start_chat, first_message = parse_link(start_link)
     end_chat, last_message = parse_link(end_link)
     if first_message is None or last_message is None:
@@ -95,17 +95,14 @@ def parse_batch_links(start_link, end_link, max_messages=10):
         raise StreamError("Batch start and end links must use the same chat and topic.")
     if last_message < first_message:
         raise StreamError("The end message ID must be greater than or equal to the start ID.")
-    if last_message - first_message + 1 > max_messages:
-        raise StreamError(f"Batch size cannot exceed {max_messages} messages.")
-
     parsed = urlparse(start_link)
     if not parsed.scheme or not parsed.netloc or not start_base_path:
         raise StreamError("Use a direct public or private Telegram message link.")
     base_link = urlunsplit((parsed.scheme, parsed.netloc, start_base_path, "", ""))
-    return [
+    return (
         f"{base_link}/{message_id}"
         for message_id in range(first_message, last_message + 1)
-    ]
+    )
 
 
 def extension(mime):

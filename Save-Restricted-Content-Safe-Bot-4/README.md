@@ -22,7 +22,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - **`speedtest`**: Run a network speed test.
 - **`settings`**: Access and modify your settings.
 - **`stream`**: Media sent directly to the bot is streamed automatically. The bot replies with the media, a generated thumbnail, the media name/details, a “Click to watch online” link, and a colorful “Made By Radhey❤️😍💕” footer. You can also reply to a media message or send a Telegram link with `/stream` to get the same treatment. Videos use one HLS rendition at the source resolution; compatible H.264/AAC video is remuxed without changing its quality, and the Telegram original is not modified. Audio, images, and files are also supported.
-- **`batch`**: Send the first and last links for up to 10 consecutive messages. Choose `Y` to send all items to a destination chat or `N` to use the configured default.
+- **`batch`**: Send the first and last links for any number of consecutive messages. Choose `Y` to send all items to a destination chat or `N` to use the configured default. Telegram FloodWaits and the built-in pause between messages still apply.
 
 ## Features:
 

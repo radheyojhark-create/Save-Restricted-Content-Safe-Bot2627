@@ -202,6 +202,15 @@ async def batch_link(_, message):
         for index, link in enumerate(links):
             if not users_loop.get(user_id):
                 break
+            if index:
+                sleep_msg = await app.send_message(
+                    message.chat.id,
+                    "FloodWait से बचने के लिए 10 सेकंड रुक रहा हूँ…",
+                )
+                await asyncio.sleep(10)
+                await sleep_msg.delete()
+            if not users_loop.get(user_id):
+                break
             status = await app.send_message(message.chat.id, "मीडिया प्राप्त किया जा रहा है…")
             try:
                 await get_msg(
@@ -219,13 +228,6 @@ async def batch_link(_, message):
                     message.chat.id,
                     f"इस link की media नहीं भेजी जा सकी:\n{link}\nError: {exc}",
                 )
-            if index < len(links) - 1 and users_loop.get(user_id):
-                sleep_msg = await app.send_message(
-                    message.chat.id,
-                    "FloodWait से बचने के लिए 10 सेकंड रुक रहा हूँ…",
-                )
-                await asyncio.sleep(10)
-                await sleep_msg.delete()
     except FloodWait as fw:
         await report_flood_wait(message, "batch link retrieval", fw.value)
         await app.send_message(

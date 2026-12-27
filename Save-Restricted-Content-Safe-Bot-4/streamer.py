@@ -373,6 +373,48 @@ async def build_stream(
                 "url": f"/s/{token}/audio/index.m3u8",
             }
         ]
+        title_file = output_dir / "poster_title.txt"
+        title_file.write_text(title, encoding="utf-8")
+        try:
+            await _run([
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostdin",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=0x111820:s=640x640",
+                "-vf",
+                "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
+                f"textfile={title_file}:fontsize=40:fontcolor=white:"
+                "x=(w-text_w)/2:y=(h-text_h)/2",
+                "-frames:v",
+                "1",
+                str(output_dir / "poster.jpg"),
+            ])
+            if (output_dir / "poster.jpg").is_file():
+                poster_url = f"/s/{token}/poster.jpg"
+        except StreamError:
+            (output_dir / "poster.jpg").unlink(missing_ok=True)
+        finally:
+            title_file.unlink(missing_ok=True)
+
+    if kind == "file" and (mime or "").lower() == "application/pdf":
+        try:
+            import fitz
+
+            document = fitz.open(source)
+            page = document[0]
+            pixmap = page.get_pixmap(dpi=100)
+            pixmap.save(output_dir / "poster.jpg")
+            document.close()
+            if (output_dir / "poster.jpg").is_file():
+                poster_url = f"/s/{token}/poster.jpg"
+        except Exception:
+            (output_dir / "poster.jpg").unlink(missing_ok=True)
 
     meta = {
         "title": title,

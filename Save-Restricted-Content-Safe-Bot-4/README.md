@@ -21,7 +21,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - **`stats`**: Display statistics and insights.
 - **`speedtest`**: Run a network speed test.
 - **`settings`**: Access and modify your settings.
-- **`stream`**: Media sent directly to the bot is streamed automatically. The bot replies with the media, a generated video thumbnail, the media name/details, a “Click to watch online” link, and a colorful “Made by radhey ❤️😍” footer. You can also reply to a media message or send a Telegram link with `/stream` to get the same treatment. Videos are adaptive HLS with quality switching and 0.25x-4x playback speed; audio, images, and files are also supported.
+- **`stream`**: Media sent directly to the bot is streamed automatically. The bot replies with the media, a generated thumbnail, the media name/details, a “Click to watch online” link, and a colorful “Made by radhey ❤️😍” footer. You can also reply to a media message or send a Telegram link with `/stream` to get the same treatment. Videos are adaptive HLS with quality switching and 0.25x-4x playback speed; audio, images, and files are also supported.
 
 ## Features:
 
@@ -33,7 +33,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - Easy to use and deploy
 - auto pin messages(if they are pinned)
 - login via phone number
-- Auto web player for media sent directly to the bot, plus `/stream` for links; generated video thumbnails, media name/details in the reply, adaptive video quality, all common media types, and speed control up to 4x
+- Auto web player for media sent directly to the bot, plus `/stream` for links; generated thumbnails, media name/details in the reply, adaptive video quality, all common media types, and speed control up to 4x
 
 ## Deploying Guide - [SAFE REPO](https://t.me/safe_repo)
 

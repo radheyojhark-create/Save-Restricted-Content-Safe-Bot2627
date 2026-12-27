@@ -99,6 +99,7 @@ async def _download(client, msg, dest_dir):
         pass
     return source
 
+
 def _format_duration(seconds):
     try:
         total = int(float(seconds))
@@ -193,6 +194,8 @@ async def _send_media_message(message, msg, meta, source, poster, player_url, or
             pass
     elif kind == "audio":
         kwargs = {"caption": caption, "parse_mode": "HTML"}
+        if poster:
+            kwargs["thumb"] = poster
         if meta.get("duration") is not None:
             kwargs["duration"] = meta["duration"]
         if meta.get("title"):
@@ -203,8 +206,11 @@ async def _send_media_message(message, msg, meta, source, poster, player_url, or
         except Exception:
             pass
     else:
+        kwargs = {"caption": caption, "parse_mode": "HTML"}
+        if poster:
+            kwargs["thumb"] = poster
         try:
-            await app.send_document(chat_id, document=source, caption=caption, parse_mode="HTML")
+            await app.send_document(chat_id, document=source, **kwargs)
             return True
         except Exception:
             pass
@@ -334,6 +340,8 @@ async def stream_command(_, message):
 
 @app.on_message(filters.media & ~filters.command("stream") & ~filters.me, group=-2)
 async def auto_stream(_, message):
+    if getattr(message, "outgoing", False):
+        return
     if getattr(message, "service", None):
         return
     if not getattr(message, "media", None):

@@ -83,22 +83,24 @@ class Progress:
         if not force and now - self.last_edit < 1.5:
             return
         self.last_edit = now
+        rendered = self._render(percent, note, eta)
         try:
-            await self.message.edit_text(
-                self._render(percent, note, eta),
-                parse_mode="HTML",
-            )
+            await self.message.edit_text(rendered, parse_mode="HTML")
         except Exception:
-            pass
+            try:
+                await self.message.edit_text(rendered)
+            except Exception:
+                pass
 
     async def finish(self, note="Stream ready"):
         await self.update(100, note, eta=0, force=True)
 
     async def fail(self, error):
+        rendered = self._render(0, error=error)
         try:
-            await self.message.edit_text(
-                self._render(0, error=error),
-                parse_mode="HTML",
-            )
+            await self.message.edit_text(rendered, parse_mode="HTML")
         except Exception:
-            pass
+            try:
+                await self.message.edit_text(rendered)
+            except Exception:
+                pass

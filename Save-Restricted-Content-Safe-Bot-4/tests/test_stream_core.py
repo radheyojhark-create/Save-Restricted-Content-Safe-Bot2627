@@ -4,6 +4,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 from flask import Flask
 
@@ -134,6 +135,32 @@ class StreamCoreTests(unittest.TestCase):
                     build_stream(empty_source, base / "empty-output", "b" * 64, "video.mp4", "video/mp4")
                 )
 
+    def test_build_stream_rejects_video_without_dimensions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = base / "video.mp4"
+            source.write_bytes(b"video")
+            info = {
+                "duration": 1,
+                "width": 0,
+                "height": 0,
+                "has_video": True,
+                "has_audio": False,
+                "video_codec": "h264",
+                "audio_codec": None,
+            }
+            with patch("streamer._probe_async", new=AsyncMock(return_value=info)):
+                with self.assertRaisesRegex(StreamError, "dimensions"):
+                    asyncio.run(
+                        build_stream(
+                            source,
+                            base / "output",
+                            "c" * 64,
+                            "video.mp4",
+                            "video/mp4",
+                        )
+                    )
+
     def test_hls_routes_serve_playlists_and_segments(self):
         old_base = stream_store.BASE_DIR
         temp = Path(tempfile.mkdtemp())
@@ -167,10 +194,15 @@ class StreamCoreTests(unittest.TestCase):
             register_routes(flask_app)
             client = flask_app.test_client()
 
+            player = client.get(f"/s/{token}/")
             master = client.get(f"/s/{token}/master.m3u8")
             playlist = client.get(f"/s/{token}/360p/index.m3u8")
             segment = client.get(f"/s/{token}/360p/seg_000.ts")
             try:
+                player_html = player.get_data(as_text=True)
+                self.assertEqual(player.status_code, 200)
+                self.assertNotIn("Download original", player_html)
+                self.assertNotIn("Try downloading", player_html)
                 self.assertEqual(master.status_code, 200)
                 self.assertEqual(master.mimetype, "application/vnd.apple.mpegurl")
                 self.assertEqual(playlist.status_code, 200)
@@ -178,6 +210,7 @@ class StreamCoreTests(unittest.TestCase):
                 self.assertEqual(segment.status_code, 200)
                 self.assertEqual(segment.mimetype, "video/mp2t")
             finally:
+                player.close()
                 master.close()
                 playlist.close()
                 segment.close()

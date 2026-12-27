@@ -149,7 +149,7 @@ def _format_size(size):
     return f"{value:.1f} {units[index]}" if index else f"{int(value)} B"
 
 
-def _build_caption(msg, meta, player_url, original_url):
+def _build_caption(msg, meta, player_url):
     title = str(meta.get("title") or filename(msg, "file") or "Media")
     title = html.escape(title[:300])
     kind = meta.get("kind")
@@ -172,21 +172,19 @@ def _build_caption(msg, meta, player_url, original_url):
             details.append("🎞 " + ", ".join(labels))
     detail_line = f" {' • '.join(details)}" if details else ""
     player = html.escape(player_url, quote=True)
-    original = html.escape(original_url, quote=True)
     return (
         "🚀 <b>Your stream is ready</b>\n"
         f"🎬 <b>{title}</b>\n"
         f"{detail_line}\n"
         "▶ <b>Click to watch online:</b>\n"
         f'<a href="{player}">{player}</a>\n\n'
-        f"⬇ <a href=\"{original}\">Download original</a>\n\n"
         "🌈 🔵 🟢 🟡 🟠 🔴 🟣 <b>Made By Radhey❤️😍💕</b> 🌈"
     )
 
 
-async def _send_media_message(message, msg, meta, source, poster, player_url, original_url):
+async def _send_media_message(message, msg, meta, source, poster, player_url):
     chat_id = message.chat.id
-    caption = _build_caption(msg, meta, player_url, original_url)
+    caption = _build_caption(msg, meta, player_url)
     kind = meta.get("kind")
     source = str(source)
     poster = str(poster) if poster and poster.exists() else None
@@ -249,7 +247,6 @@ async def _send_media_message(message, msg, meta, source, poster, player_url, or
                 [
                     [
                         InlineKeyboardButton("▶ Open player", url=player_url),
-                        InlineKeyboardButton("⬇ Original", url=original_url),
                     ]
                 ]
             ),
@@ -300,7 +297,6 @@ async def _send_stream(message, client, owned, msg):
             await tracker.finish("Stream ready")
 
             player_url = f"{_public_url()}/s/{token}/"
-            original_url = f"{_public_url()}/s/{token}/original"
             poster = dest_dir / "poster.jpg"
             sent = await _send_media_message(
                 message,
@@ -309,17 +305,15 @@ async def _send_stream(message, client, owned, msg):
                 dest_dir / "source",
                 poster,
                 player_url,
-                original_url,
             )
             if not sent:
-                caption = _build_caption(msg, meta, player_url, original_url)
+                caption = _build_caption(msg, meta, player_url)
                 await message.reply_text(
                     caption,
                     reply_markup=InlineKeyboardMarkup(
                         [
                             [
                                 InlineKeyboardButton("▶ Open player", url=player_url),
-                                InlineKeyboardButton("⬇ Original", url=original_url),
                             ]
                         ]
                     ),

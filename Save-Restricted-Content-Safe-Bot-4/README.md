@@ -65,6 +65,7 @@ pip3 install -r requirements.txt
 ```
 
 `start.sh` runs the Flask web/player server and the bot together. Set `STREAM_PUBLIC_URL` to your public HTTPS URL (or put a reverse proxy in front of port 8080) so generated links open outside the server; without it, links use `http://localhost:8080`.
+If Telegram returns a Telethon flood wait at startup, the bot now continues without optional Telethon handlers instead of blocking for the full wait; avoid repeated restarts until the displayed wait expires.
 
 - if you want bot to be running in background then enter `screen -S safe_repo_bot` before `python3 -m safe_repo` 
 - after `python3 -m safe_repo`, click `ctrl+A`, `ctrl+D`

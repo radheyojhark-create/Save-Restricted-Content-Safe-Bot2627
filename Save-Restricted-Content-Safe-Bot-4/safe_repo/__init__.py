@@ -3,7 +3,6 @@
 import sys
 import asyncio
 import logging
-import time
 from os import getenv
 from pathlib import Path
 
@@ -33,19 +32,19 @@ DEFAULT_SESSION = getenv("DEFAULT_SESSION", "")
 SEX_SESSION = Path(__file__).resolve().parent.parent / "data" / "sex.session"
 SEX_SESSION.parent.mkdir(parents=True, exist_ok=True)
 sex = None
-for _ in range(5):
-    try:
-        _sex_client = TelegramClient(str(SEX_SESSION), API_ID, API_HASH)
-        _sex_client.start(bot_token=BOT_TOKEN)
-        sex = _sex_client
-        break
-    except FloodWaitError as exc:
-        wait = getattr(exc, "seconds", 0) or 60
-        print(f"Telethon flood wait: waiting {wait} seconds before retrying")
-        time.sleep(wait + 1)
-    except Exception as exc:
-        print(f"Telethon client could not start: {exc}")
-        break
+try:
+    _sex_client = TelegramClient(str(SEX_SESSION), API_ID, API_HASH)
+    _sex_client.start(bot_token=BOT_TOKEN)
+    sex = _sex_client
+except FloodWaitError as exc:
+    wait = getattr(exc, "seconds", 0) or 60
+    logging.warning(
+        "Telethon startup was rate-limited for %s seconds; continuing without "
+        "optional Telethon handlers. Restart after the wait expires.",
+        wait,
+    )
+except Exception as exc:
+    logging.warning("Telethon client could not start: %s", exc)
 gnbot = None
 if DEFAULT_SESSION:
     gnbot = Client('babysss', api_id=API_ID, api_hash=API_HASH, session_string=DEFAULT_SESSION)

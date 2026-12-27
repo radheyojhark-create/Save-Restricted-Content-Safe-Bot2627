@@ -291,6 +291,26 @@ if (META.error) {
     media.hidden = false;
     setRate(1);
   };
+  const playOriginal = () => {
+    if (!META.original_url || media.dataset.originalFallback === 'true') {
+      showError('Unable to play this media. Try downloading the original file.');
+      return;
+    }
+    if (window.__hls) {
+      window.__hls.destroy();
+      window.__hls = null;
+    }
+    media.dataset.originalFallback = 'true';
+    media.src = META.original_url;
+    qualitySel.hidden = true;
+    reveal();
+    media.load();
+  };
+  media.addEventListener('error', () => {
+    if (!window.__hls || media.dataset.originalFallback === 'true') {
+      showError('Unable to play this media. Try downloading the original file.');
+    }
+  });
 
   if (META.hls_url) {
     if (window.Hls && Hls.isSupported()) {
@@ -308,12 +328,11 @@ if (META.error) {
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
+          playOriginal();
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
           hls.recoverMediaError();
         } else {
-          showError('Unable to play this video.');
-          hls.destroy();
+          playOriginal();
         }
       });
       hls.loadSource(META.hls_url);
@@ -430,9 +449,15 @@ def register_routes(flask_app):
         if not source.is_file():
             abort(404)
         attachment = meta.get("kind") not in {"video", "audio", "image"}
+        content_type = meta.get("mime")
+        if not content_type or content_type.lower() in {
+            "application/octet-stream",
+            "binary/octet-stream",
+        }:
+            content_type = _mimetype(Path(meta.get("title") or source.name))
         response = send_file(
             source,
-            mimetype=_mimetype(source) or meta.get("mime") or "application/octet-stream",
+            mimetype=content_type or "application/octet-stream",
             as_attachment=attachment,
             download_name=meta.get("title") or "file",
             conditional=True,

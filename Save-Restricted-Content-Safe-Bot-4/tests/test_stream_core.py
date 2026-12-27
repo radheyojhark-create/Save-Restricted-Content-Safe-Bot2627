@@ -4,9 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from flask import Flask
+
 import stream_store
 from streamer import _kind, _ladder
 from stream_utils import extract_link, filename, parse_link
+from web import register_routes
 
 
 class Obj:
@@ -85,6 +88,30 @@ class StreamCoreTests(unittest.TestCase):
             meta_path.write_text(json.dumps(data))
             stream_store.cleanup_expired()
             self.assertFalse(directory.exists())
+        finally:
+            stream_store.BASE_DIR = old_base
+            shutil.rmtree(temp, ignore_errors=True)
+
+    def test_original_video_uses_its_media_mime_type(self):
+        old_base = stream_store.BASE_DIR
+        temp = Path(tempfile.mkdtemp())
+        stream_store.BASE_DIR = temp
+        try:
+            token, directory = stream_store.create_dir()
+            (directory / "source").write_bytes(b"video")
+            stream_store.write_meta(
+                token,
+                {"title": "clip.mp4", "kind": "video", "mime": "video/mp4"},
+            )
+            flask_app = Flask(__name__)
+            register_routes(flask_app)
+
+            response = flask_app.test_client().get(f"/s/{token}/original")
+            try:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, "video/mp4")
+            finally:
+                response.close()
         finally:
             stream_store.BASE_DIR = old_base
             shutil.rmtree(temp, ignore_errors=True)

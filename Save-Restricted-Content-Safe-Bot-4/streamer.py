@@ -422,43 +422,45 @@ async def build_stream(
     if kind == "video":
         ladder = _ladder(info["width"], info["height"])
         if not ladder:
-            raise StreamError("Could not determine video dimensions")
-        total = len(ladder)
-        for index, quality in enumerate(ladder):
-            base = 5 + (index * 80 / total)
             if progress:
-                await progress(base, f"Rendering {quality['label']}…")
-            await _run_progress(
-                _video_output(source, output_dir / quality["key"], quality),
-                info["duration"],
-                _progress_callback(progress, base, 80 / total, quality["label"]),
-            )
-        if progress:
-            await progress(88, "Writing master playlist…")
-        _write_master(output_dir / "master.m3u8", _master_lines(ladder, info["has_audio"]))
-        hls_url = f"/s/{token}/master.m3u8"
-        for quality in ladder:
-            qualities.append(
-                {
-                    "label": quality["label"],
-                    "key": quality["key"],
-                    "width": quality["width"],
-                    "height": quality["height"],
-                    "url": f"/s/{token}/{quality['key']}/index.m3u8",
-                }
-            )
-        timestamp = 1.0 if info["duration"] > 2 else 0.0
-        poster = output_dir / "poster.jpg"
-        if progress:
-            await progress(92, "Making thumbnail…")
-        try:
-            await _run(_poster_command(source, poster, timestamp))
-            if poster.is_file():
-                poster_url = f"/s/{token}/poster.jpg"
-        except StreamError:
-            poster.unlink(missing_ok=True)
-        if progress:
-            await progress(100, "Stream ready")
+                await progress(100, "Stream ready")
+        else:
+            total = len(ladder)
+            for index, quality in enumerate(ladder):
+                base = 5 + (index * 80 / total)
+                if progress:
+                    await progress(base, f"Rendering {quality['label']}…")
+                await _run_progress(
+                    _video_output(source, output_dir / quality["key"], quality),
+                    info["duration"],
+                    _progress_callback(progress, base, 80 / total, quality["label"]),
+                )
+            if progress:
+                await progress(88, "Writing master playlist…")
+            _write_master(output_dir / "master.m3u8", _master_lines(ladder, info["has_audio"]))
+            hls_url = f"/s/{token}/master.m3u8"
+            for quality in ladder:
+                qualities.append(
+                    {
+                        "label": quality["label"],
+                        "key": quality["key"],
+                        "width": quality["width"],
+                        "height": quality["height"],
+                        "url": f"/s/{token}/{quality['key']}/index.m3u8",
+                    }
+                )
+            timestamp = 1.0 if info["duration"] > 2 else 0.0
+            poster = output_dir / "poster.jpg"
+            if progress:
+                await progress(92, "Making thumbnail…")
+            try:
+                await _run(_poster_command(source, poster, timestamp))
+                if poster.is_file():
+                    poster_url = f"/s/{token}/poster.jpg"
+            except StreamError:
+                poster.unlink(missing_ok=True)
+            if progress:
+                await progress(100, "Stream ready")
 
     elif kind == "audio":
         if progress:

@@ -326,7 +326,9 @@ async def _send_stream(message, client, owned, msg):
                 await message.reply_text(f"Could not create stream: {exc}")
             except Exception:
                 pass
-        await _report_error(f"Stream failed in chat {getattr(message.chat, "id", "?")}: {exc}\n{traceback.format_exc()[-1500:]}")
+        _chat_id = getattr(message.chat, "id", "?")
+        _tb = traceback.format_exc()[-1500:]
+        await _report_error("Stream failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb)
     finally:
         if token and not ready:
             delete(token)
@@ -354,7 +356,9 @@ async def stream_command(_, message):
         client, owned, msg = await _prepare(message, user_id)
     except StreamError as exc:
         await message.reply_text(f"Could not create stream: {exc}")
-        await _report_error(f"Stream command failed in chat {getattr(message.chat, "id", "?")}: {exc}\n{traceback.format_exc()[-1500:]}")
+        _chat_id = getattr(message.chat, "id", "?")
+        _tb = traceback.format_exc()[-1500:]
+        await _report_error("Stream command failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb)
         return
     except Exception:
         await message.reply_text("Could not create stream. Please try again.")
@@ -385,7 +389,9 @@ async def auto_stream(_, message):
         )
     except StreamError as exc:
         await message.reply_text(f"Could not create stream: {exc}")
-        await _report_error(f"Auto stream failed in chat {getattr(message.chat, "id", "?")}: {exc}\n{traceback.format_exc()[-1500:]}")
+        _chat_id = getattr(message.chat, "id", "?")
+        _tb = traceback.format_exc()[-1500:]
+        await _report_error("Auto stream failed in chat " + str(_chat_id) + ": " + str(exc) + "\n" + _tb)
         raise StopPropagation
     except Exception:
         await message.reply_text("Could not create stream. Please try again.")

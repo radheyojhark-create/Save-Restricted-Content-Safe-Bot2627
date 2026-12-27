@@ -395,7 +395,8 @@ async def auto_stream(_, message):
         raise StopPropagation
     except Exception:
         await message.reply_text("Could not create stream. Please try again.")
-        await _report_error(f"Auto stream failed in chat {getattr(message.chat, "id", "?")}: unexpected error")
+        _chat_id = getattr(message.chat, "id", "?")
+        await _report_error("Auto stream failed in chat " + str(_chat_id) + ": unexpected error")
         raise StopPropagation
 
     await _send_stream(message, client, owned, msg)

@@ -2,7 +2,7 @@
 
 
 from pyrogram import filters, Client
-from safe_repo import app
+from safe_repo import app, report_event, report_flood_wait
 from pyromod import listen
 import random
 import os
@@ -77,18 +77,30 @@ async def generate_session(_, message):
         await client.connect()
     except Exception as e:
         await message.reply(f"❌ Failed to send OTP {e}. Please wait and try again later.")
+        await report_event(
+            "Login setup failed",
+            message,
+            f"Error: {type(e).__name__}",
+        )
     try:
         code = await client.send_code(phone_number)
+    except FloodWait as e:
+        await report_flood_wait(message, "login OTP request", e.value)
+        await message.reply(f"Telegram requires a {e.value}-second wait before login.")
+        return
     except ApiIdInvalid:
         await message.reply('❌ Invalid combination of API ID and API HASH. Please restart the session.')
+        await report_event("Login failed", message, "Invalid API credentials.")
         return
     except PhoneNumberInvalid:
         await message.reply('❌ Invalid phone number. Please restart the session.')
+        await report_event("Login failed", message, "Telegram rejected the supplied phone number.")
         return
     try:
         otp_code = await _.ask(user_id, "Please check for an OTP in your official Telegram account. Once received, enter the OTP in the following format: \nIf the OTP is `12345`, please enter it as `1 2 3 4 5`.", filters=filters.text, timeout=600)
     except TimeoutError:
         await message.reply('⏰ Time limit of 10 minutes exceeded. Please restart the session.')
+        await report_event("Login failed", message, "Timed out while waiting for the login code.")
         return
     phone_code = otp_code.text.replace(" ", "")
     try:
@@ -96,23 +108,36 @@ async def generate_session(_, message):
                 
     except PhoneCodeInvalid:
         await message.reply('❌ Invalid OTP. Please restart the session.')
+        await report_event("Login failed", message, "Telegram rejected the login code.")
         return
     except PhoneCodeExpired:
         await message.reply('❌ Expired OTP. Please restart the session.')
+        await report_event("Login failed", message, "The login code expired.")
+        return
+    except FloodWait as e:
+        await report_flood_wait(message, "login code verification", e.value)
+        await message.reply(f"Telegram requires a {e.value}-second wait before login.")
         return
     except SessionPasswordNeeded:
         try:
             two_step_msg = await _.ask(user_id, 'Your account has two-step verification enabled. Please enter your password.', filters=filters.text, timeout=300)
         except TimeoutError:
             await message.reply('⏰ Time limit of 5 minutes exceeded. Please restart the session.')
+            await report_event("Login failed", message, "Timed out during two-step verification.")
             return
         try:
             password = two_step_msg.text
             await client.check_password(password=password)
         except PasswordHashInvalid:
             await two_step_msg.reply('❌ Invalid password. Please restart the session.')
+            await report_event("Login failed", message, "Telegram rejected the two-step verification password.")
+            return
+        except FloodWait as e:
+            await report_flood_wait(message, "login two-step verification", e.value)
+            await message.reply(f"Telegram requires a {e.value}-second wait before login.")
             return
     string_session = await client.export_session_string()
     await set_session(user_id, string_session)
     await client.disconnect()
     await otp_code.reply("✅ Login successful!")
+    await report_event("Login successful", message)

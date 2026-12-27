@@ -1,24 +1,28 @@
 #safe_repo
 
 import asyncio
+import traceback
 from pyrogram import filters
+from pyrogram.errors import FloodWait, InputUserDeactivated, PeerIdInvalid, UserIsBlocked
 from config import OWNER_ID
-from safe_repo import app
+from safe_repo import app, report_error, report_flood_wait
 from safe_repo.core.storage import get_users
 
-async def send_msg(user_id, message):
+async def send_msg(user_id, message, report_update=None):
     try:
         await message.copy(chat_id=user_id)
     except FloodWait as e:
+        await report_flood_wait(report_update, "broadcast delivery", e.value)
         await asyncio.sleep(e.value)
-        return send_msg(user_id, message)
+        return await send_msg(user_id, message, report_update)
     except InputUserDeactivated:
         return 400, f"{user_id} : deactivated\n"
     except UserIsBlocked:
         return 400, f"{user_id} : blocked the bot\n"
     except PeerIdInvalid:
         return 400, f"{user_id} : user id invalid\n"
-    except Exception:
+    except Exception as e:
+        await report_error(report_update, "broadcast delivery", e)
         return 500, f"{user_id} : {traceback.format_exc()}\n"
 
 
@@ -34,7 +38,7 @@ async def broadcast(_, message):
     
     for user in all_users:
         try:
-            await send_msg(user, message.reply_to_message)
+            await send_msg(user, message.reply_to_message, report_update=message)
             done_users += 1
             await asyncio.sleep(0.1)
         except Exception:

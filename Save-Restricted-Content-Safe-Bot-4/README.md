@@ -66,6 +66,7 @@ pip3 install -r requirements.txt
 
 `start.sh` runs the Flask web/player server and the bot together. Set `STREAM_PUBLIC_URL` to your public HTTPS URL (or put a reverse proxy in front of port 8080) so generated links open outside the server; without it, links use `http://localhost:8080`.
 If Telegram returns a flood wait at startup, the bot waits the duration required by Telegram and retries authorization instead of exiting into a restart loop. Avoid manually restarting during the wait.
+When `LOG_GROUP` is configured, the bot reports user commands and login outcomes (name, username, and Telegram ID), FloodWait notices/wait expiry, and unhandled Pyrogram handler errors. Startup recovery is reported after authorization succeeds, since an unauthorized bot cannot message the log group. Phone numbers, OTPs, passwords, session strings, and message contents are not included.
 
 - if you want bot to be running in background then enter `screen -S safe_repo_bot` before `python3 -m safe_repo` 
 - after `python3 -m safe_repo`, click `ctrl+A`, `ctrl+D`

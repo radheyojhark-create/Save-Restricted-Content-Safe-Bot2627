@@ -3,7 +3,7 @@
 import time
 import asyncio
 from pyrogram import filters, Client
-from safe_repo import app , gnbot
+from safe_repo import app, gnbot, report_error, report_flood_wait
 from config import API_ID, API_HASH
 from safe_repo.core.get_func import get_msg
 from safe_repo.core.func import *
@@ -47,18 +47,21 @@ async def single_link(_, message):
             userbot = gnbot
         try:
             if 't.me/+' in link:
-                q = await userbot_join(userbot, link)
+                q = await userbot_join(userbot, link, report_update=message)
                 await msg.edit_text(q)
                 return
                                         
             if 't.me/' in link:
                 await get_msg(userbot, user_id, msg.id, link, 0, message)
         except Exception as e:
+            await report_error(message, "link retrieval", e)
             await msg.edit_text(f"Link: `{link}`\n\n**Error:** {str(e)}")
                     
     except FloodWait as fw:
+        await report_flood_wait(message, "link retrieval", fw.value)
         await msg.edit_text(f'Try again after {fw.value} seconds due to floodwait from telegram.')
     except Exception as e:
+        await report_error(message, "link retrieval", e)
         await msg.edit_text(f"Link: `{link}`\n\n**Error:** {str(e)}")
 
 
@@ -118,6 +121,7 @@ async def batch_link(_, message):
                         await sleep_msg.delete()
                         await asyncio.sleep(2)                                                
                     except Exception as e:
+                        await report_error(message, "batch link retrieval", e)
                         print(f"Error processing link {url}: {e}")
                         continue
                 else:
@@ -126,8 +130,10 @@ async def batch_link(_, message):
             await app.send_message(message.chat.id, f"Error: {str(e)}")
                     
     except FloodWait as fw:
+        await report_flood_wait(message, "batch link retrieval", fw.value)
         await app.send_message(message.chat.id, f'Try again after {fw.value} seconds due to floodwait from Telegram.')
     except Exception as e:
+        await report_error(message, "batch link retrieval", e)
         await app.send_message(message.chat.id, f"Error: {str(e)}")
 
 

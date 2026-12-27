@@ -10,6 +10,7 @@ from safe_repo.core.storage import premium_users
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import cv2
 from pyrogram.errors import FloodWait, InviteHashInvalid, InviteHashExpired, UserAlreadyParticipant, UserNotParticipant
+from safe_repo import report_flood_wait
 from datetime import datetime as dt
 import asyncio, subprocess, re, os, time
 
@@ -168,7 +169,7 @@ def convert(seconds):
 
 
 
-async def userbot_join(userbot, invite_link):
+async def userbot_join(userbot, invite_link, report_update=None):
     try:
         await userbot.join_chat(invite_link)
         return "Successfully joined the Channel"
@@ -176,7 +177,9 @@ async def userbot_join(userbot, invite_link):
         return "User is already a participant."
     except (InviteHashInvalid, InviteHashExpired):
         return "Could not join. Maybe your link is expired or Invalid."
-    except FloodWait:
+    except FloodWait as exc:
+        if report_update is not None:
+            await report_flood_wait(report_update, "channel join", exc.value)
         return "Too many requests, try again later."
     except Exception as e:
         print(e)

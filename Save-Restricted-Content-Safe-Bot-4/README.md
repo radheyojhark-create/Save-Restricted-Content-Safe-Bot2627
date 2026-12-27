@@ -46,7 +46,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - CHANNEL_ID : This will be used as Force Subscribe channel
 - LOG_GROUP: Create a Group or Channel add you bot there and forward any message of that channel/group to @userinfobot to know the ID of you channel/group
 
-Data (premium plans, users, login sessions, captions/words, and in-progress/stream media under `data/stream/`) is stored in `data/` instead of MongoDB. For persistence, keep this folder on a persistent disk/volume on your VPS/server or platform; otherwise data and generated stream links reset on redeploy. A volume is optional for operation.
+Data (premium plans, users, bot/user login sessions, captions/words, and in-progress/stream media under `data/stream/`) is stored in `data/` instead of MongoDB. For persistence, keep this folder on a persistent disk/volume on your VPS/server or platform; otherwise data and generated stream links reset on redeploy. A volume is optional for operation, but is recommended to prevent repeated Telegram authorization and flood waits after redeploys.
 Note : You must make bot admin in both channels
 
 ### Deploy on `VPS`
@@ -65,7 +65,7 @@ pip3 install -r requirements.txt
 ```
 
 `start.sh` runs the Flask web/player server and the bot together. Set `STREAM_PUBLIC_URL` to your public HTTPS URL (or put a reverse proxy in front of port 8080) so generated links open outside the server; without it, links use `http://localhost:8080`.
-If Telegram returns a Telethon flood wait at startup, the bot now continues without optional Telethon handlers instead of blocking for the full wait; avoid repeated restarts until the displayed wait expires.
+If Telegram returns a flood wait at startup, the bot waits the duration required by Telegram and retries authorization instead of exiting into a restart loop. Avoid manually restarting during the wait.
 
 - if you want bot to be running in background then enter `screen -S safe_repo_bot` before `python3 -m safe_repo` 
 - after `python3 -m safe_repo`, click `ctrl+A`, `ctrl+D`

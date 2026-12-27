@@ -408,6 +408,8 @@ async def build_stream(
     if kind == "video" and not info["has_video"]:
         if info["has_audio"]:
             kind = "audio"
+        elif (mime or "").lower().startswith("video/"):
+            kind = "video"
         else:
             kind = "file"
     if kind == "audio" and not info["has_audio"]:

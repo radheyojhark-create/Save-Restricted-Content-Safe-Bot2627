@@ -43,6 +43,79 @@ async def _async_run(cmd: list[str], timeout: float | None = None) -> tuple[byte
     return stdout, stderr
 
 
+def _clock(seconds):
+    try:
+        total = max(0, int(float(seconds)))
+    except (TypeError, ValueError):
+        total = 0
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+async def _run_progress(cmd: list[str], duration: float, callback=None) -> None:
+    process = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stderr_chunks: list[bytes] = []
+
+    async def drain_stderr():
+        while True:
+            line = await process.stderr.readline()
+            if not line:
+                break
+            stderr_chunks.append(line)
+
+    stderr_task = asyncio.create_task(drain_stderr())
+    last_percent = -1.0
+    try:
+        while True:
+            line = await process.stdout.readline()
+            if not line:
+                break
+            text = line.decode("utf-8", errors="replace").strip()
+            if text.startswith("out_time_us="):
+                try:
+                    value = int(text.split("=", 1)[1])
+                except ValueError:
+                    continue
+                if value < 0:
+                    continue
+                elapsed = value / 1_000_000
+                percent = min(99.0, (elapsed / duration * 100.0) if duration else 0.0)
+                if percent - last_percent >= 0.5:
+                    if callback:
+                        await callback(
+                            percent,
+                            f"Rendering… {_clock(elapsed)} / {_clock(duration)}",
+                        )
+                    last_percent = percent
+            elif text == "progress=end":
+                if callback:
+                    await callback(99, "Finalizing…")
+    finally:
+        returncode = await process.wait()
+        await stderr_task
+    stderr = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()
+    if returncode != 0:
+        raise StreamError(stderr[-2000:] or f"Processing failed with code {returncode}")
+
+
+def _progress_callback(progress, base, span, label):
+    async def callback(percent, note):
+        if progress:
+            await progress(
+                min(99.0, base + (percent / 100.0) * span),
+                f"{note} ({label})",
+            )
+
+    return callback
+
+
 async def _probe_async(path: Path) -> dict[str, Any]:
     cmd = [
         "ffprobe",
@@ -176,6 +249,9 @@ def _video_output(input_path: Path, output_dir: Path, quality: dict[str, Any]) -
         "-loglevel",
         "error",
         "-nostdin",
+        "-nostats",
+        "-progress",
+        "pipe:1",
         "-y",
         "-i",
         str(input_path),
@@ -223,6 +299,9 @@ def _audio_output(input_path: Path, output_dir: Path) -> list[str]:
         "-loglevel",
         "error",
         "-nostdin",
+        "-nostats",
+        "-progress",
+        "pipe:1",
         "-y",
         "-i",
         str(input_path),
@@ -312,6 +391,7 @@ async def build_stream(
     token: str,
     title: str,
     mime: str | None,
+    progress=None,
 ) -> dict[str, Any]:
     source = Path(source)
     stored = output_dir / "source"
@@ -319,6 +399,9 @@ async def build_stream(
         output_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, stored)
         source = stored
+
+    if progress:
+        await progress(2, "Preparing media…")
 
     info = await _probe_async(source)
     kind = _kind(mime, info)
@@ -335,9 +418,18 @@ async def build_stream(
         ladder = _ladder(info["width"], info["height"])
         if not ladder:
             raise StreamError("Could not determine video dimensions")
-        for quality in ladder:
-            quality_dir = output_dir / quality["key"]
-            await _run(_video_output(source, quality_dir, quality))
+        total = len(ladder)
+        for index, quality in enumerate(ladder):
+            base = 5 + (index * 80 / total)
+            if progress:
+                await progress(base, f"Rendering {quality['label']}…")
+            await _run_progress(
+                _video_output(source, output_dir / quality["key"], quality),
+                info["duration"],
+                _progress_callback(progress, base, 80 / total, quality["label"]),
+            )
+        if progress:
+            await progress(88, "Writing master playlist…")
         _write_master(output_dir / "master.m3u8", _master_lines(ladder, info["has_audio"]))
         hls_url = f"/s/{token}/master.m3u8"
         for quality in ladder:
@@ -352,16 +444,26 @@ async def build_stream(
             )
         timestamp = 1.0 if info["duration"] > 2 else 0.0
         poster = output_dir / "poster.jpg"
+        if progress:
+            await progress(92, "Making thumbnail…")
         try:
             await _run(_poster_command(source, poster, timestamp))
             if poster.is_file():
                 poster_url = f"/s/{token}/poster.jpg"
         except StreamError:
             poster.unlink(missing_ok=True)
+        if progress:
+            await progress(100, "Stream ready")
 
     elif kind == "audio":
+        if progress:
+            await progress(5, "Transcoding audio…")
         audio_dir = output_dir / "audio"
-        await _run(_audio_output(source, audio_dir))
+        await _run_progress(
+            _audio_output(source, audio_dir),
+            info["duration"],
+            _progress_callback(progress, 5, 85, "Audio"),
+        )
         _write_master(output_dir / "master.m3u8", _audio_master_lines())
         hls_url = f"/s/{token}/master.m3u8"
         qualities = [
@@ -373,6 +475,8 @@ async def build_stream(
                 "url": f"/s/{token}/audio/index.m3u8",
             }
         ]
+        if progress:
+            await progress(92, "Making audio cover…")
         title_file = output_dir / "poster_title.txt"
         title_file.write_text(title, encoding="utf-8")
         try:
@@ -401,8 +505,12 @@ async def build_stream(
             (output_dir / "poster.jpg").unlink(missing_ok=True)
         finally:
             title_file.unlink(missing_ok=True)
+        if progress:
+            await progress(100, "Stream ready")
 
     if kind == "file" and (mime or "").lower() == "application/pdf":
+        if progress:
+            await progress(15, "Reading PDF…")
         try:
             import fitz
 
@@ -415,6 +523,11 @@ async def build_stream(
                 poster_url = f"/s/{token}/poster.jpg"
         except Exception:
             (output_dir / "poster.jpg").unlink(missing_ok=True)
+        if progress:
+            await progress(100, "Stream ready")
+    elif kind == "file":
+        if progress:
+            await progress(100, "File ready")
 
     meta = {
         "title": title,

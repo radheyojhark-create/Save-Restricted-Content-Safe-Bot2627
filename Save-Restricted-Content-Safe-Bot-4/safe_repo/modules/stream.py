@@ -8,6 +8,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from safe_repo import app, gnbot
 from safe_repo.core import storage
+from progress import Progress, humanbytes
 from streamer import StreamError, build_stream
 from stream_store import create_dir, delete, write_meta
 from stream_utils import extract_link, filename, mime, parse_link
@@ -84,10 +85,10 @@ async def _prepare(message, user_id, msg_override=None, client=None, owned=False
         raise
 
 
-async def _download(client, msg, dest_dir):
+async def _download(client, msg, dest_dir, progress=None):
     incoming = dest_dir / "incoming"
     incoming.mkdir(parents=True, exist_ok=True)
-    downloaded = await client.download_media(msg, file=str(incoming))
+    downloaded = await client.download_media(msg, file=str(incoming), progress=progress)
     if not downloaded:
         raise StreamError("Media download failed.")
     source = dest_dir / "source"
@@ -160,7 +161,7 @@ def _build_caption(msg, meta, player_url, original_url):
         "▶ <b>Click to watch online:</b>\n"
         f'<a href="{player}">{player}</a>\n\n'
         f"⬇ <a href=\"{original}\">Download original</a>\n\n"
-        "🌈 🔵 🟢 🟡 🟠 🔴 🟣 <b>Made by radhey</b> ❤️😍 🌈"
+        "🌈 🔵 🟢 🟡 🟠 🔴 🟣 <b>Made By Radhey❤️😍💕</b> 🌈"
     )
 
 
@@ -243,21 +244,41 @@ async def _send_stream(message, client, owned, msg):
     token = None
     ready = False
     status = None
+    tracker = None
     try:
         status = await message.reply_text("Preparing your stream…")
+        tracker = Progress(status)
+        await tracker.update(1, "Starting stream…", force=True)
         token, dest_dir = create_dir()
         try:
-            await status.edit_text("Downloading media…")
-            await _download(client, msg, dest_dir)
-            await status.edit_text("Creating adaptive HLS stream… this may take a few minutes.")
+            await tracker.update(4, "Downloading media…")
+
+            async def on_download(current, total):
+                if total:
+                    await tracker.update(
+                        5 + 30 * current / total,
+                        f"Downloading {humanbytes(current)} / {humanbytes(total)}",
+                    )
+                else:
+                    await tracker.update(5, "Downloading media…")
+
+            await _download(client, msg, dest_dir, progress=on_download)
+            await tracker.update(38, "Creating adaptive HLS stream…")
+
+            async def on_build(percent, note):
+                await tracker.update(40 + percent * 0.55, note)
+
             meta = await build_stream(
                 dest_dir / "source",
                 dest_dir,
                 token,
                 filename(msg, "file"),
                 mime(msg),
+                progress=on_build,
             )
             write_meta(token, meta)
+            ready = True
+            await tracker.finish("Stream ready")
 
             player_url = f"{_public_url()}/s/{token}/"
             original_url = f"{_public_url()}/s/{token}/original"
@@ -284,26 +305,17 @@ async def _send_stream(message, client, owned, msg):
                         ]
                     ),
                 )
-            try:
-                await status.delete()
-            except Exception:
-                pass
-            ready = True
         finally:
             if token and not ready:
                 delete(token)
     except Exception as exc:
-        if isinstance(exc, StreamError):
-            message_text = f"Could not create stream: {exc}"
+        if tracker is not None:
+            await tracker.fail(f"Could not create stream: {exc}")
         else:
-            message_text = "Could not create stream. Please try again."
-        try:
-            if status is not None:
-                await status.edit_text(message_text)
-            else:
-                await message.reply_text(message_text)
-        except Exception:
-            pass
+            try:
+                await message.reply_text(f"Could not create stream: {exc}")
+            except Exception:
+                pass
     finally:
         if token and not ready:
             delete(token)

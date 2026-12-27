@@ -21,7 +21,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - **`stats`**: Display statistics and insights.
 - **`speedtest`**: Run a network speed test.
 - **`settings`**: Access and modify your settings.
-- **`stream`**: Media sent directly to the bot is streamed automatically. The bot replies with the media, a generated thumbnail, the media name/details, a “Click to watch online” link, and a colorful “Made by radhey ❤️😍” footer. You can also reply to a media message or send a Telegram link with `/stream` to get the same treatment. Videos are adaptive HLS with quality switching and 0.25x-4x playback speed; audio, images, and files are also supported.
+- **`stream`**: Media sent directly to the bot is streamed automatically. The bot replies with the media, a generated thumbnail, the media name/details, a “Click to watch online” link, and a colorful “Made By Radhey❤️😍💕” footer. You can also reply to a media message or send a Telegram link with `/stream` to get the same treatment. Videos are adaptive HLS with quality switching and 0.25x-4x playback speed; audio, images, and files are also supported.
 
 ## Features:
 
@@ -33,6 +33,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - Easy to use and deploy
 - auto pin messages(if they are pinned)
 - login via phone number
+- Live animated rainbow progress bar with elapsed/remaining time, current stage, errors, and a “Made By Radhey❤️😍💕” footer.
 - Auto web player for media sent directly to the bot, plus `/stream` for links; generated thumbnails, media name/details in the reply, adaptive video quality, all common media types, and speed control up to 4x
 
 ## Deploying Guide - [SAFE REPO](https://t.me/safe_repo)
@@ -45,7 +46,7 @@ This branch is purely based on `Pyrogram V2` with more stability and this only a
 - CHANNEL_ID : This will be used as Force Subscribe channel
 - LOG_GROUP: Create a Group or Channel add you bot there and forward any message of that channel/group to @userinfobot to know the ID of you channel/group
 
-Data (premium plans, users, login sessions, captions/words, and in-progress/stream media under `data/stream/`) is stored in `data/` instead of MongoDB. Keep this folder persistent on your VPS/server; on Heroku/Render/Railway use a persistent disk/volume, otherwise data and generated stream links reset on redeploy.
+Data (premium plans, users, login sessions, captions/words, and in-progress/stream media under `data/stream/`) is stored in `data/` instead of MongoDB. For persistence, keep this folder on a persistent disk/volume on your VPS/server or platform; otherwise data and generated stream links reset on redeploy. A volume is optional for operation.
 Note : You must make bot admin in both channels
 
 ### Deploy on `VPS`
@@ -91,11 +92,11 @@ pip3 install -r requirements.txt
 - Railway detects the Dockerfile (Python 3.11, ffmpeg, and the bot startup script).
 - Add these variables in Railway: `API_ID`, `API_HASH`, `BOT_TOKEN` are required. Optional: `OWNER_ID`, `CHANNEL_ID`, `LOG_GROUP`, `DEFAULT_SESSION`, `STREAM_PUBLIC_URL`, `STREAM_TTL`.
 - Set `STREAM_PUBLIC_URL` to the Railway service URL (for example `https://your-service.up.railway.app`) so direct-media and `/stream` links return usable public URLs. If it is unset, links point to localhost.
-- Add a volume mounted at `/app/data` so premium plans, users, login session strings, captions, words, and generated streams persist. Without a volume, data and stream links reset on redeploy.
+- Optional: mount a volume at `/app/data` if you want premium plans, users, login session strings, captions, words, and generated streams to survive redeploys. The bot runs without a volume; without persistence, generated data and links reset on redeploy. This is not a deploy requirement.
 - Deploy. The startup script runs a small Flask health/player server on `$PORT` (default 8080) and the bot in the foreground.
 - Direct-media and `/stream` links are unguessable tokens and expire after 24 hours by default (`STREAM_TTL` in seconds). They are not password-protected; share them only as desired.
 - Do not commit `.env` or `*.session` files; `.env` is local-only and gitignored.
-- If you already have `data/*.json` locally, upload those files to the Railway volume so premium plans, users, and login sessions carry over.
+- If you use a volume and already have `data/*.json` locally, upload those files so premium plans, users, and login sessions carry over.
 
 ## Deploy on Koyeb
 

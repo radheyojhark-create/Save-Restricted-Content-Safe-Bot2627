@@ -129,7 +129,7 @@ PAGE = """<!doctype html>
   <section id="info">
     <h1 id="title">Stream</h1>
     <p id="meta"></p>
-    <div class="footer">🌈 Made by radhey ❤️😍 🌈</div>
+    <div class="footer">🌈 Made By Radhey❤️😍💕 🌈</div>
   </section>
   <section id="player-card">
     <div id="loading">Preparing player…</div>

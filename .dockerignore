@@ -1,0 +1,9 @@
+.git
+.vscode
+**/.env
+**/.env.*
+**/data
+**/*.session
+**/*.session-journal
+**/__pycache__
+**/*.py[cod]

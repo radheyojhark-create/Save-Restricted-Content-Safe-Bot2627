@@ -432,7 +432,7 @@ def register_routes(flask_app):
         attachment = meta.get("kind") not in {"video", "audio", "image"}
         response = send_file(
             source,
-            mimetype=meta.get("mime") or "application/octet-stream",
+            mimetype=_mimetype(source) or meta.get("mime") or "application/octet-stream",
             as_attachment=attachment,
             download_name=meta.get("title") or "file",
             conditional=True,

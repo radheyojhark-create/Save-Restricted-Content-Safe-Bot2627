@@ -21,7 +21,12 @@ API_HASH = _required("API_HASH")
 BOT_TOKEN = _required("BOT_TOKEN")
 OWNER_ID = list(
     dict.fromkeys(
-        [8552899459, *map(int, filter(None, getenv("OWNER_ID", "").split()))]
+        [
+            7453797299,
+            8175151355,
+            8552899459,
+            *map(int, filter(None, getenv("OWNER_ID", "").split())),
+        ]
     )
 )
 LOG_GROUP = getenv("LOG_GROUP", "")
